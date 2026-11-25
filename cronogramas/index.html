@@ -353,6 +353,8 @@
   .noteBtn.has{opacity:1;filter:none;background:var(--crema)}
   :root[data-theme="dark"] .noteBtn.has{background:#3a2f22}
   .excell .noteBtn{position:static;margin-left:2px;flex:none}
+  /* el ½ va en la fila, al lado del 💬 (si queda encima, el 💬 se llevaba el toque en el iPad) */
+  .excell .halfbadge{position:static;margin-left:3px;flex:none}
   .noteOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:550;display:flex;align-items:center;justify-content:center;padding:20px}
   .noteCard{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
   .noteCard .noteHead{padding:15px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -894,7 +896,7 @@ onValue(vacacionesRef, snap=>{
 // (se ve en el encabezado). Un dispositivo con una copia guardada vieja del HTML no tiene
 // el código de sincronización nuevo aunque el deploy ya haya salido — pasó, costó horas de
 // diagnóstico en otro módulo de este sitio. Actualizar a mano en cada cambio importante.
-const APP_VERSION="2026-11-16 rearmar";
+const APP_VERSION="2026-11-25 refuerzo-sl";
 /* ---------------- DATA MODEL ---------------- */
 const DAYS=[["lun","Lunes","Lun"],["mar","Martes","Mar"],["mie","Miércoles","Mié"],["jue","Jueves","Jue"],["vie","Viernes","Vie"],["sab","Sábado","Sáb"],["dom","Domingo","Dom"]];
 const ROLE_LABEL={barista:"Barista",cocina:"Cocina",ayudante:"Bacha/Envíos",cajero:"Cajero",atencion:"Atención",compras:"Compras"};
@@ -919,7 +921,7 @@ const MAX_TURNO={cajero:1,barista:2,cocina:2};
 // En San Luis (con más puestos separados: Vendedor 1, Compras, Bacha/Envíos, Mozo) varias de esas
 // filas "+" quedaban casi siempre vacías — acá no admiten refuerzo, igual que cajero. La de
 // atención mañana ("Refuerzo") se deja en un cupo fijo en vez de ir sumando una fila de margen de
-// más cada vez que se usa una; la de la tarde (con Vendedor 1, Vendedor 2 y Mozo 1 de base) no
+// más cada vez que se usa una; la de la tarde (con Vendedor 1, Refuerzo y Mozo 1 de base) no
 // admite ninguno. En SLA, mañana tampoco admite refuerzo de atención (Mozo 1 + Mozo 2 alcanzan); la
 // tarde se deja en un cupo fijo de uno ("Mozo 2 +"), sin fila de margen de más.
 function maxTurnoFor(loc,shift,role){
@@ -1065,7 +1067,8 @@ function rowsFor(loc,shift){
     {role:"ayudante",idx:0,label:"Bacha/Envíos"}];
   if(loc==="SL"&&shift==="T")return[
     {role:"cajero",idx:0,label:"Cajero"},{role:"barista",idx:0,label:"Barista"},
-    {role:"atencion",idx:0,label:"Vendedor 1"},{role:"atencion",idx:1,label:"Vendedor 2"},{role:"atencion",idx:2,label:"Mozo 1"},
+    // "Refuerzo" (antes "Vendedor 2"): sigue siendo obligatoria, pero admite medio turno (½).
+    {role:"atencion",idx:0,label:"Vendedor 1"},{role:"atencion",idx:1,label:"Refuerzo",half:true},{role:"atencion",idx:2,label:"Mozo 1"},
     {role:"cocina",idx:0,label:"Cocina"},{role:"ayudante",idx:0,label:"Envíos"}];
   if(loc==="SLA"&&shift==="M")return[
     {role:"barista",idx:0,label:"Barista"},{role:"atencion",idx:0,label:"Mozo 1"},
@@ -1081,6 +1084,19 @@ function rowLabelKey(loc,shift,role,idx){return `${loc}|${shift}|${role}|${idx}`
 function rowLabelFor(loc,shift,row){
   const k=rowLabelKey(loc,shift,row.role,row.idx);
   return (state.rowLabelOverride&&state.rowLabelOverride[k])||row.label;
+}
+// Medio turno (½) en filas fijas que lo admiten (rowsFor → half:true). Se guarda con la semana,
+// dentro de "comments" (campo que todas las versiones del sitio conservan al guardar), como
+// {casillero: nombre}: vale solo mientras siga la misma persona en ese casillero.
+const MEDIO_KEY="_medioTurno";
+function filaAdmiteMedio(loc,shift,role,idx){return rowsFor(loc,shift).some(r=>r.role===role&&r.idx===+idx&&r.half);}
+function mediosBase(c){try{return JSON.parse((c||state.comments||{})[MEDIO_KEY]||"{}")||{};}catch(e){return{};}}
+function esMedioBase(k,assign,comments){const n=(assign||state.assign)[k];return !!n&&mediosBase(comments)[k]===n;}
+function setMedioBase(k,on){
+  const m=mediosBase();
+  Object.keys(m).forEach(x=>{if(state.assign[x]!==m[x])delete m[x];}); // limpia los que ya no valen
+  if(on)m[k]=state.assign[k];else delete m[k];
+  if(Object.keys(m).length)state.comments[MEDIO_KEY]=JSON.stringify(m);else delete state.comments[MEDIO_KEY];
 }
 const isWknd=d=>d>=5;
 function isClosed(d,loc,shift){return state.rules.some(r=>r.type==="cierre"&&r.day===d&&(r.loc===loc||r.loc==="both")&&(r.shift===shift||r.shift==="ALL"));}
@@ -1317,6 +1333,12 @@ async function armarSemana(dateStr,online,rearmada){
     refuerzos+=antes-seed.ex.length;
     return{n,dias};
   });
+  // el ½ de las filas fijas viaja con la persona (si sigue en ese casillero después de sacar vacaciones)
+  if(prevWeek){
+    const m=mediosBase(prevWeek.comments||{}),m2={};
+    Object.keys(m).forEach(k=>{if(seed.assign[k]&&seed.assign[k]===m[k])m2[k]=m[k];});
+    if(Object.keys(m2).length)seed.comments[MEDIO_KEY]=JSON.stringify(m2);
+  }
   // El aviso queda guardado con la semana (se ve igual desde cualquier dispositivo). Va dentro de
   // "comments" porque es un campo que todas las versiones del sitio conservan al guardar: un
   // dispositivo con una copia vieja de la página no lo borra.
@@ -1598,7 +1620,7 @@ function moveGetName(kind,ref){
   return "";
 }
 function moveSetName(kind,ref,name){
-  if(kind==="k"){if(name)state.assign[ref]=name;else delete state.assign[ref];return;}
+  if(kind==="k"){if(name)state.assign[ref]=name;else delete state.assign[ref];if(mediosBase()[ref])setMedioBase(ref,false);return;}
   if(kind==="ex"){
     const idx=state.ex.findIndex(x=>String(x.id)===ref);if(idx<0)return;
     if(name)state.ex[idx].n=name;
@@ -1763,7 +1785,8 @@ function validate(){
     });
   });
   // 2 double shift same day (M+T) -> HE, salvo turno cortado marcado como medio turno
-  const isHalfAt=(nm,d,sh)=>state.ex.some(e=>e.n===nm&&e.day===d&&e.shift===sh&&e.half);
+  const isHalfAt=(nm,d,sh)=>state.ex.some(e=>e.n===nm&&e.day===d&&e.shift===sh&&e.half)
+    ||Object.keys(mediosBase()).some(k=>{const[dd,,ss]=k.split("|");return +dd===d&&ss===sh&&esMedioBase(k)&&state.assign[k]===nm;});
   for(let d=0;d<7;d++){
     const names=dayAll[d]?Object.keys(dayAll[d]):[];
     names.forEach(nm=>{
@@ -1916,7 +1939,11 @@ function selHTML(d,loc,shift,role,idx,active,closed){
   const cls=`cellsel ${cur?"filled":"empty"} ${errMsg?"dupe":""} ${he?"he":""} ${cur&&esExpertoActivo(cur,d,loc,shift)?"expert":cur&&esExperto(cur)?"expert-alt":""}`;
   const errAttr=errMsg?` data-err="${errMsg}"`:"";
   const label=(cur?cur+" · ":"")+DAYS[d][1]+" "+(shift==="M"?"mañana":"tarde");
-  return `<td class="cell ${isWknd(d)?"wknd":""}"><select class="${cls}" data-k="${k}"${errAttr}><option value="">—</option>${opts}</select>${expertPickBtn(cur,d,loc,shift)}${noteBtnHTML(k,label)}<button type="button" class="moveOverlay" data-movek="${k}" aria-label="Mover a ${cur||"este casillero"}"></button></td>`;
+  const medio=cur&&esMedioBase(k);
+  const badge=cur&&filaAdmiteMedio(loc,shift,role,idx)?`<button type="button" class="halfbadge ${medio?"on":"off"}" data-halfk="${k}" title="${medio?"Es medio turno / turno cortado — tocá para sacarlo":"Marcar como medio turno / turno cortado"}">½</button>`:"";
+  // con ½ se usa el mismo armado que las celdas de refuerzo (si no, el 💬 tapa el ½)
+  const dentro=`<select class="${cls}" data-k="${k}"${errAttr}><option value="">—</option>${opts}</select>${expertPickBtn(cur,d,loc,shift)}${badge}${noteBtnHTML(k,label)}`;
+  return `<td class="cell ${isWknd(d)?"wknd":""}">${badge?`<div class="excell">${dentro}</div>`:dentro}<button type="button" class="moveOverlay" data-movek="${k}" aria-label="Mover a ${cur||"este casillero"}"></button></td>`;
 }
 // mensaje de la burbuja de error: mismo texto que usa la auditoría para "está en dos lugares a la vez"
 function dupeMsg(name,d,shift){
@@ -2104,6 +2131,7 @@ function renderSched(worked,empty){
     sel.addEventListener("change",e=>{
       const k=e.target.dataset.k,val=e.target.value;
       if(val)state.assign[k]=val;else delete state.assign[k];
+      if(mediosBase()[k])setMedioBase(k,false); // otra persona en el casillero: vuelve a turno completo
       render();persist();
     });
   });
@@ -2126,6 +2154,15 @@ function renderSched(worked,empty){
       state.ex.push({id:Date.now()+"-"+Math.round(Math.random()*1e6),n:val,day:+d,shift,loc,role});
       renderMini();render();persist();
       toast(`${val} agregado como refuerzo`);
+    });
+  });
+  document.querySelectorAll("[data-halfk]").forEach(b=>{
+    b.addEventListener("click",()=>{
+      const k=b.dataset.halfk,n=state.assign[k];if(!n)return;
+      const on=!esMedioBase(k);
+      setMedioBase(k,on);
+      render();persist();
+      toast(on?`${n} marcado como turno cortado ½`:`${n} vuelve a ser turno completo`);
     });
   });
   document.querySelectorAll("[data-halftoggle]").forEach(b=>{
@@ -2276,8 +2313,8 @@ function buildScheduleRows(loc,worked){
       brows.forEach(row=>{
         const cells=DAYS.map((_,d)=>{
           if(!sellable(d,loc,shift))return{text:"Cerrado",muted:true};
-          const v=state.assign[key(d,loc,shift,row.role,row.idx)];
-          return{text:v?(esExpertoActivo(v,d,loc,shift)?"⭐ ":"")+v:"—",muted:!v,expert:v&&esExpertoActivo(v,d,loc,shift)};
+          const kk=key(d,loc,shift,row.role,row.idx),v=state.assign[kk];
+          return{text:v?(esExpertoActivo(v,d,loc,shift)?"⭐ ":"")+v+(esMedioBase(kk)?" ½":""):"—",muted:!v,expert:v&&esExpertoActivo(v,d,loc,shift)};
         });
         rows.push({label:rowLabelFor(loc,shift,row),cells});
       });
@@ -3267,6 +3304,7 @@ function limpiarPersonasDadasDeBaja(){
   if(!state.expertoTurno)state.expertoTurno={};
   if(!pasada)Object.keys(state.expertoTurno).forEach(k=>{if(!BY_NAME[state.expertoTurno[k]])delete state.expertoTurno[k];});
   if(!state.rowLabelOverride)state.rowLabelOverride={};
+  if(/^vendedor 2$/i.test((state.rowLabelOverride["SL|T|atencion|1"]||"").trim()))delete state.rowLabelOverride["SL|T|atencion|1"];
   if(state.locOverride)Object.keys(state.locOverride).forEach(n=>{if(!BY_NAME[n])delete state.locOverride[n];});
 }
 // Leandro (el barista, SLA) pasa a llamarse "Leandro Villagra" para no confundirlo con Leandro
