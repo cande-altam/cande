@@ -578,7 +578,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, creat
 // El contenido se carga importando el documento de Drive (.docx o .html): se parte en un manual
 // por cada Título 1, agrupados por "Parte N — …". Drive sigue siendo el original: cuando cambia,
 // se vuelve a importar.
-const APP_VERSION = "2026-11-04 limpieza-cocina";
+const APP_VERSION = "2026-11-25 bebidas-baristas";
 const GERENCIA_EMAIL = "gerencia@candela-app.com";
 const DOMINIO = "candela-app.com";
 const LIBS = {
@@ -2663,7 +2663,8 @@ function vistaEditor() {
 // solo dejan leer recetas y fotos (no borradores) a quien tiene accesos.recetario.
 const AREAS_RECETARIO = {
   cocina: { label: "Cocina", icon: "🍳", sub: "Fichas técnicas de cocina: ingredientes, cantidades, pasos y alérgenos." },
-  cafe: { label: "Baristas", icon: "☕", sub: "Recetas de la barra: cantidades, pasos y alérgenos. Solo para baristas.", tipos: { plato: "Bebida", subreceta: "Base" } },
+  cafe: { label: "Baristas", icon: "☕", sub: "Recetas de la barra: cantidades, pasos y alérgenos. Solo para baristas.", tipos: { plato: "Bebida", subreceta: "Base" },
+    renombres: { cafe: "Bebidas" }, iconos: { bebidas: "☕" } },
 };
 const chipRecetario = areas => areas.length ? `<span class="chip chip-ok">📖 ${areas.map(a => `${AREAS_RECETARIO[a].icon} ${AREAS_RECETARIO[a].label}`).join(" · ")}</span>` : "";
 // Secciones que ve quien entró: Gerencia, todas; el resto, las de sus roles.
@@ -2693,7 +2694,8 @@ const ORDEN_CATEGORIAS = ["Combos", "Sándwiches", "Croissants", "Bebidas", "Hor
 const RENOMBRES_CATEGORIA = { jugos: "Bebidas" };
 function categoriaReceta(r) {
   const g = (r.grupo || "").trim();
-  return RENOMBRES_CATEGORIA[clave(g)] || g || (r.tipo === "subreceta" ? "Bases" : "Sin categoría");
+  const ren = { ...RENOMBRES_CATEGORIA, ...(AREAS_RECETARIO[r.area]?.renombres || {}) }; // Baristas: "Café" → "Bebidas"
+  return ren[clave(g)] || g || (r.tipo === "subreceta" ? "Bases" : "Sin categoría");
 }
 function posCategoria(c) {
   const k = clave(c).replace(/s$/, "");
@@ -2718,9 +2720,11 @@ async function cargarFotoReceta(r) {
   } catch { S.rec.fotos[r.id] = null; }
   document.querySelectorAll(`[data-foto="${r.id}"]`).forEach(el => { if (S.rec.fotos[r.id]) el.innerHTML = `<img src="${S.rec.fotos[r.id]}" alt="">`; });
 }
-// Ícono de cada categoría: el mismo que usa el Recetario editable.
+// Ícono de cada categoría: el mismo que usa el Recetario editable (con los propios del área abierta).
 function iconoCategoria(c) {
   const k = clave(c);
+  const propio = AREAS_RECETARIO[S.recArea]?.iconos?.[k];
+  if (propio) return propio;
   if (k.includes("espresso") || k.includes("ristretto") || k.includes("cortado")) return "☕";
   if (k.includes("con leche") || k.includes("latte") || k.includes("capuc") || k.includes("flat")) return "🥛";
   if (k.includes("frio") || k.includes("frapp") || k.includes("iced") || k.includes("cold")) return "🧊";
