@@ -112,6 +112,40 @@ textarea.form-input{resize:vertical;min-height:60px;}
    incluidos. */
 .bloque-adicionales{margin-top:20px;padding-top:14px;border-top:2px dashed var(--cream-dark);break-inside:avoid;page-break-inside:avoid;}
 
+/* LISTAS DE PRECIOS */
+.lista-tipo-may{background:var(--terra-pale);color:#b83a25;margin-left:4px;}
+.lista-tipo-min{background:var(--turq-pale);color:#2f7f74;margin-left:4px;}
+.lista-sec-head{display:flex;gap:6px;align-items:center;margin-bottom:12px;}
+.lista-sec-titulo{font-weight:600;font-size:15px;}
+.lista-item{display:grid;grid-template-columns:1fr 130px 110px auto;gap:8px;align-items:start;padding:4px 0;}
+.lista-item textarea{resize:none;overflow:hidden;min-height:40px;line-height:1.35;}
+.lista-item-head{font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.6px;font-weight:600;border-bottom:1px solid var(--cream-dark);padding-bottom:6px;margin-bottom:4px;}
+.lista-item-btns{display:flex;gap:4px;}
+.lista-item-btns .btn,.lista-sec-head .btn{padding:6px 9px;}
+.btn:disabled{opacity:.35;cursor:default;}
+@media(max-width:700px){.lista-item{grid-template-columns:1fr 1fr;}.lista-item textarea{grid-column:1/-1;}.lista-item-btns{grid-column:1/-1;justify-content:flex-end;}.lista-item-head{display:none;}}
+.lista-hoja{background:#fff;max-width:820px;margin:0 auto 30px;border-radius:var(--r);box-shadow:var(--shadow-md);overflow:hidden;font-weight:400;}
+.lh-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:32px 40px 0;}
+.lh-logo svg{display:block;width:200px;max-width:45vw;height:auto;}
+.lh-fecha{display:flex;border:1.5px solid var(--black);margin-top:14px;}
+.lh-fecha>*{padding:8px 12px;border-left:1.5px solid var(--black);font-size:17px;font-weight:400;}
+.lh-fecha>span{border-left:none;font-size:14px;align-self:center;}
+.lh-titulos{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;padding:26px 40px 18px;}
+.lh-titulos h1{font-size:28px;font-weight:800;letter-spacing:-.3px;}
+.lh-cliente{font-size:21px;font-weight:700;font-style:italic;min-width:200px;}
+.lh-cliente span{font-weight:400;}
+.lh-cols,.lh-item{display:grid;grid-template-columns:1fr 120px 100px;gap:10px;padding:0 40px;}
+.lh-cols b{font-size:14px;}
+.lh-sec{padding-top:12px;}
+.lh-sec h2{font-size:17px;font-weight:700;padding:6px 40px 8px;}
+.lh-item{font-size:14.5px;padding-top:3px;padding-bottom:3px;}
+.lh-item span:first-child{padding-left:14px;text-indent:-12px;}
+.lh-nota{font-style:italic;font-size:11.5px;color:var(--black-soft);padding:26px 60px 22px;line-height:1.5;}
+.lh-pie{display:grid;grid-template-columns:1fr 1fr 70px;gap:14px;align-items:center;background:#EEE3CF;padding:20px 40px;font-size:13px;line-height:1.7;color:#3a2a1f;}
+.lh-pie b{color:#5a2e14;letter-spacing:.5px;}
+.lh-pie-logo svg{width:60px;height:auto;display:block;}
+@media(max-width:640px){.lh-top,.lh-titulos{padding-left:16px;padding-right:16px;}.lh-cols,.lh-item{grid-template-columns:1fr 70px 70px;padding:0 16px;font-size:13px;}.lh-sec h2{padding-left:16px;}.lh-nota{padding:20px 16px;}.lh-pie{grid-template-columns:1fr;padding:18px 16px;}.lh-pie-logo{display:none;}.lh-fecha>*{padding:6px 8px;font-size:14px;}}
+@media print{.lista-hoja{box-shadow:none;border-radius:0;max-width:none;}}
 /* CARDS LIST */
 .card-list{display:flex;flex-direction:column;gap:10px;}
 .mini-card{background:var(--white);border:1.5px solid var(--cream-dark);border-radius:var(--r-sm);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:var(--shadow-sm);}
@@ -292,6 +326,7 @@ const ESTADO_LABELS = { borrador: "Borrador", enviado: "Enviado", aceptado: "Ace
 const TABS = [
   { key: "nuevo",         label: "📝 Nuevo presupuesto" },
   { key: "presupuestos",  label: "📄 Presupuestos" },
+  { key: "listas",        label: "🏷️ Listas de precios" },
   { key: "clientes",      label: "👥 Clientes" },
   { key: "cantidades",    label: "🧮 Cantidades por evento" },
   { key: "config",        label: "⚙️ Configuración" },
@@ -360,6 +395,11 @@ const state = {
   _duplicando: null,
   clientesBusqueda: "",
   verClienteKey: null,
+  listas: {},
+  listasOk: false,
+  listaEdit: null,
+  listaVer: null,
+  listaDirty: false,
 };
 
 // ── Helpers ──────────────────────────────────────────────
@@ -460,6 +500,8 @@ window.handleLogout = function() {
 // (ver render()), porque si no la página salta al inicio en cada click.
 let _resetScrollEnProximoRender = false;
 window.navigate = function(view) {
+  if (state.listaEdit && state.listaDirty && view !== "listas" && !confirm("Hay cambios sin guardar en la lista. ¿Salir igual?")) return;
+  state.listaEdit = null; state.listaVer = null;
   state.view = view;
   state.formOpen = false;
   state.mobileNavOpen = false;
@@ -501,6 +543,7 @@ function render() {
     case "nuevo": renderNuevoView(container); break;
     case "presupuestos": renderListadoView(container); break;
     case "clientes": renderClientesView(container); break;
+    case "listas": renderListasView(container); break;
     case "cantidades": renderCantidadesView(container); break;
     case "config": renderConfigView(container); break;
     default: container.innerHTML = `<div class="empty-state">Vista no encontrada.</div>`;
@@ -530,6 +573,11 @@ function attachListeners() {
   onValue(ref(db, "presupuestos/config"), snap => { state.config = snap.val() || {}; });
   onValue(ref(db, "presupuestos/plantillasEvento"), snap => { state.plantillasEvento = snap.val() || {}; if (!state.formOpen) render(); });
   onValue(ref(db, "presupuestos/borradoresCantidades"), snap => { state.borradores = snap.val() || {}; if (!state.formOpen) render(); });
+  onValue(ref(db, "presupuestos/listasPrecios"), snap => {
+    state.listas = snap.val() || {}; state.listasOk = true;
+    precargarListaSiHaceFalta();
+    if (!state.formOpen) render();
+  });
 }
 
 // =============================================================
@@ -1397,8 +1445,398 @@ function renderConfigView(container) {
       <div class="text-muted" style="margin-bottom:10px">Las que escribas acá aparecen como botones en el presupuesto, para agregarlas de a una sin volver a tipearlas (seña, validez, condiciones de entrega...). Una por renglón.</div>
       <textarea class="form-input" id="cfg-notas" rows="5" placeholder="Seña del 50% al confirmar.&#10;Presupuesto válido por 15 días.&#10;La entrega incluye traslado dentro de la ciudad.">${escapeHtml((state.config.notasGuardadas || []).join("\n"))}</textarea>
       <button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="guardarNotasGuardadas()">Guardar aclaraciones</button>
+    </div>
+    <div class="section-block">
+      <div class="section-title" style="margin-bottom:8px">🏷️ Contacto de las listas de precios</div>
+      <div class="text-muted" style="margin-bottom:10px">Sale en el pie de todas las listas. Si dejás un dato vacío, no se muestra.</div>
+      ${[["telefonos", "Teléfonos"], ["direccion", "Dirección"], ["instagram", "Instagram"], ["email", "Mail"]].map(([k, t]) => `
+        <div class="form-group" style="margin-bottom:10px"><label class="form-label">${t}</label><input class="form-input" id="cfg-ct-${k}" value="${escapeHtml(contactoLista()[k])}"></div>`).join("")}
+      <button class="btn btn-primary btn-sm" onclick="guardarContactoLista()">Guardar contacto</button>
     </div>`;
 }
+
+// =============================================================
+// LISTAS DE PRECIOS (mayoristas / minoristas)
+// =============================================================
+// Cada lista tiene sus propios productos y precios (presupuestos/listasPrecios/{id}). Para armar otra
+// se duplica una existente. El PDF se arma acá mismo (pdfmake) y se descarga como archivo: así no
+// salen el link, el título ni la fecha que el navegador agrega al imprimir.
+const PRESENTACIONES_LISTA = ["Unidad", "Kg", "Docena", "Media docena", "Porción", "Caja"];
+const NOTA_LISTA_DEF = "Este presupuesto tiene una validez de 7 días desde la fecha de envío. Luego, los precios pueden ser modificados. Los pedidos se toman con al menos 24 horas de anticipación. No realizamos envíos.";
+const CONTACTO_LISTA_DEF = { telefonos: "3874882434 / 3874824182", direccion: "Ruta 51 km 3, Salta", instagram: "@candela.panaderia", email: "panaderiacandelasalta@gmail.com" };
+const TIPOS_LISTA = { mayorista: "Mayorista", minorista: "Minorista" };
+const LISTA_PRECARGADA = {
+  nombre: "Lista mayorista", tipo: "mayorista", fecha: "2025-09-11", cliente: "", nota: NOTA_LISTA_DEF,
+  secciones: [
+    { titulo: "Panadería", items: [
+      { descripcion: "Tortillas, libritos, caseritas, bollitos blancos/salvado/semita", presentacion: "Unidad", precio: 350 },
+      { descripcion: "Bizcochos de grasa", presentacion: "Kg", precio: 5400 },
+      { descripcion: "Bizcochos de margarina", presentacion: "Kg", precio: 7400 },
+      { descripcion: "Bollos grandes", presentacion: "Unidad", precio: 1000 },
+      { descripcion: "Mignon", presentacion: "Kg", precio: 2500 },
+      { descripcion: "Pan lactal multicereal o granos andinos, con masa madre", presentacion: "Unidad", precio: 4100 },
+      { descripcion: "Pan lactal blanco o salvado", presentacion: "Unidad", precio: 3900 },
+      { descripcion: "Chipá", presentacion: "Kg", precio: 20000 },
+    ] },
+    { titulo: "Pastelería", items: [
+      { descripcion: "Facturas", presentacion: "Unidad", precio: 600 },
+      { descripcion: "Mini facturas", presentacion: "Kg", precio: 8800 },
+      { descripcion: "Churros con ddl", presentacion: "Unidad", precio: 600 },
+      { descripcion: "Churros clásicos", presentacion: "Unidad", precio: 500 },
+      { descripcion: "Budines: vainilla con ddl y nueces / naranjas con semillas de amapola / manzana verde con avena y azúcar mascabo", presentacion: "Kg", precio: 11000 },
+      { descripcion: "Tortas", presentacion: "Kg", precio: 21000 },
+      { descripcion: "Tartas", presentacion: "Unidad", precio: 17000 },
+      { descripcion: "Mini cakes", presentacion: "Unidad", precio: 8200 },
+    ] },
+  ],
+};
+
+// La lista del modelo se carga una sola vez (aunque después se borre). La marca se toma con una
+// transacción para que dos dispositivos abiertos a la vez no la carguen dos veces.
+let _precargaListasIntentada = false;
+async function precargarListaSiHaceFalta() {
+  if (_precargaListasIntentada) return;
+  _precargaListasIntentada = true;
+  try {
+    const r = await runTransaction(ref(db, "presupuestos/config/listasPrecargadas"), cur => (cur ? undefined : Date.now()));
+    if (!r.committed) return;
+    await set(push(ref(db, "presupuestos/listasPrecios")), { ...LISTA_PRECARGADA, creadoTs: Date.now(), actualizadoTs: Date.now() });
+  } catch (e) { console.error("precarga de listas:", e); _precargaListasIntentada = false; }
+}
+
+const contactoLista = () => ({ ...CONTACTO_LISTA_DEF, ...(state.config.contactoLista || {}) });
+function fmtPrecioLista(n) { const v = Number(n); return isFinite(v) && v > 0 ? "$" + Math.round(v).toLocaleString("es-AR") : "—"; }
+// "5.400" → 5400 · "5400,50" → 5400.5 · "$ 1.000" → 1000
+function parsePrecioLista(v) {
+  let s = String(v ?? "").replace(/[$\s]/g, "");
+  if (!s) return null;
+  s = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/\./g, "");
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+const partesFecha = iso => { const [y, m, d] = String(iso || todayISO()).split("-"); return { d, m, a: (y || "").slice(-2) }; };
+const cantProductos = l => (l.secciones || []).reduce((n, s) => n + (s.items || []).length, 0);
+function copiaLista(l) {
+  const c = JSON.parse(JSON.stringify(l || {}));
+  c.secciones = (Array.isArray(c.secciones) ? c.secciones : []).map(s => ({ titulo: s.titulo || "", items: Array.isArray(s.items) ? s.items : [] }));
+  return c;
+}
+
+window.listaNueva = function() {
+  state.listaEdit = { id: null, nombre: "", tipo: "minorista", fecha: todayISO(), cliente: "", nota: NOTA_LISTA_DEF,
+    secciones: [{ titulo: "Panadería", items: [{ descripcion: "", presentacion: "Unidad", precio: null }] }] };
+  state.listaDirty = false; render();
+};
+window.listaEditar = function(id) {
+  if (!state.listas[id]) return;
+  state.listaEdit = { ...copiaLista(state.listas[id]), id }; state.listaVer = null; state.listaDirty = false; render();
+};
+window.listaDuplicar = function(id) {
+  const l = state.listas[id]; if (!l) return;
+  state.listaEdit = { ...copiaLista(l), id: null, nombre: `${l.nombre || "Lista"} (copia)`, fecha: todayISO() };
+  delete state.listaEdit.creadoTs; delete state.listaEdit.actualizadoTs;
+  state.listaVer = null; state.listaDirty = true; render();
+  showToast("Copia lista para editar. Se guarda al tocar «Guardar lista».");
+};
+window.listaEliminar = async function(id) {
+  const l = state.listas[id]; if (!l) return;
+  if (!confirm(`¿Eliminar la lista «${l.nombre}»? No se puede deshacer.`)) return;
+  await remove(ref(db, `presupuestos/listasPrecios/${id}`));
+  state.listaVer = null; showToast("Lista eliminada", "warn"); render();
+};
+window.listaVer = function(id) { state.listaVer = id; state.listaEdit = null; _resetScrollEnProximoRender = true; render(); };
+window.listaCerrar = function() {
+  if (state.listaEdit && state.listaDirty && !confirm("Hay cambios sin guardar. ¿Salir igual?")) return;
+  state.listaEdit = null; state.listaVer = null; state.formOpen = false; _resetScrollEnProximoRender = true; render();
+};
+window.listaGuardar = async function() {
+  const d = state.listaEdit; if (!d) return;
+  if (!d.nombre.trim()) { showToast("Poné un nombre a la lista", "warn"); return; }
+  const datos = {
+    nombre: d.nombre.trim(), tipo: d.tipo, fecha: d.fecha || todayISO(), cliente: (d.cliente || "").trim(), nota: d.nota || "",
+    secciones: d.secciones.map(s => ({ titulo: (s.titulo || "").trim(),
+      items: s.items.filter(it => (it.descripcion || "").trim()).map(it => ({ descripcion: it.descripcion.trim(), presentacion: (it.presentacion || "").trim(), precio: Number(it.precio) || 0 })) }))
+      .filter(s => s.titulo || s.items.length),
+    actualizadoTs: Date.now(),
+  };
+  const btn = document.getElementById("lista-guardar"); if (btn) { btn.disabled = true; btn.textContent = "Guardando…"; }
+  try {
+    let id = d.id;
+    if (id) await update(ref(db, `presupuestos/listasPrecios/${id}`), datos);
+    else { const r = push(ref(db, "presupuestos/listasPrecios")); id = r.key; await set(r, { ...datos, creadoTs: Date.now() }); }
+    state.listas[id] = { ...(state.listas[id] || {}), ...datos };
+    state.listaEdit = null; state.listaDirty = false; state.formOpen = false; state.listaVer = id;
+    _resetScrollEnProximoRender = true; showToast("Lista guardada ✅"); render();
+  } catch (e) {
+    console.error(e); showToast("No se pudo guardar. Revisá la conexión.", "danger");
+    if (btn) { btn.disabled = false; btn.textContent = "💾 Guardar lista"; }
+  }
+};
+// cambios de estructura del editor (los textos se guardan solos en el borrador mientras se escribe)
+function editarEstructura(fn) { fn(state.listaEdit); state.listaDirty = true; render(); }
+window.lsAddSeccion = () => editarEstructura(d => d.secciones.push({ titulo: "", items: [{ descripcion: "", presentacion: "Unidad", precio: null }] }));
+window.lsDelSeccion = s => {
+  const sec = state.listaEdit.secciones[s];
+  if (sec.items.some(it => it.descripcion) && !confirm(`¿Borrar la sección «${sec.titulo || "sin nombre"}» con sus ${sec.items.length} productos?`)) return;
+  editarEstructura(d => d.secciones.splice(s, 1));
+};
+window.lsMovSeccion = (s, dir) => editarEstructura(d => { const t = s + dir; if (t < 0 || t >= d.secciones.length) return; [d.secciones[s], d.secciones[t]] = [d.secciones[t], d.secciones[s]]; });
+window.lsAddItem = s => editarEstructura(d => d.secciones[s].items.push({ descripcion: "", presentacion: "Unidad", precio: null }));
+window.lsDelItem = (s, i) => editarEstructura(d => d.secciones[s].items.splice(i, 1));
+window.lsMovItem = (s, i, dir) => editarEstructura(d => { const it = d.secciones[s].items, t = i + dir; if (t < 0 || t >= it.length) return; [it[i], it[t]] = [it[t], it[i]]; });
+
+function renderListasView(container) {
+  if (state.listaEdit) return renderListaEditor(container);
+  state.formOpen = false;
+  if (state.listaVer && state.listas[state.listaVer]) return renderListaPreview(container, state.listaVer);
+  state.listaVer = null;
+  const entries = Object.entries(state.listas || {}).sort((a, b) => (b[1].fecha || "").localeCompare(a[1].fecha || "") || (b[1].actualizadoTs || 0) - (a[1].actualizadoTs || 0));
+  container.innerHTML = `
+    <div class="section-header" style="margin-bottom:6px">
+      <div><div class="page-title">Listas de precios</div><div class="page-sub" style="margin-bottom:0">Listas mayoristas y minoristas para mandar a clientes en PDF.</div></div>
+      <button class="btn btn-primary" onclick="listaNueva()">＋ Nueva lista</button>
+    </div>
+    <div style="height:14px"></div>
+    ${entries.length ? `<div class="card-list">${entries.map(([id, l]) => `
+      <div class="mini-card">
+        <div style="min-width:200px;flex:1;cursor:pointer" onclick="listaVer('${id}')">
+          <div class="mini-card-title">${escapeHtml(l.nombre)} <span class="badge lista-tipo-${l.tipo === "mayorista" ? "may" : "min"}">${TIPOS_LISTA[l.tipo] || l.tipo}</span></div>
+          <div class="mini-card-sub">${fmtDate(l.fecha)} · ${cantProductos(l)} productos${l.cliente ? ` · Cliente: ${escapeHtml(l.cliente)}` : ""}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm" onclick="listaVer('${id}')">📄 Ver / PDF</button>
+          <button class="btn btn-ghost btn-sm" onclick="listaEditar('${id}')">✏️ Editar</button>
+          <button class="btn btn-ghost btn-sm" onclick="listaDuplicar('${id}')">⧉ Duplicar</button>
+          <button class="btn btn-danger btn-sm" onclick="listaEliminar('${id}')">🗑️</button>
+        </div>
+      </div>`).join("")}</div>`
+      : `<div class="section-block empty-state">${state.listasOk ? "Todavía no hay listas. Tocá «＋ Nueva lista» para armar la primera." : "Cargando listas…"}</div>`}`;
+}
+
+function renderListaEditor(container) {
+  state.formOpen = true;
+  const d = state.listaEdit;
+  const v = x => escapeHtml(x ?? "");
+  container.innerHTML = `
+    <div class="section-header" style="margin-bottom:14px">
+      <div><div class="page-title">${d.id ? "Editar lista" : "Nueva lista"}</div><div class="page-sub" style="margin-bottom:0">Los productos sin descripción no se guardan.</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" onclick="listaCerrar()">Cancelar</button>
+        <button class="btn btn-primary btn-sm" id="lista-guardar" onclick="listaGuardar()">💾 Guardar lista</button>
+      </div>
+    </div>
+    <datalist id="dl-presentaciones">${PRESENTACIONES_LISTA.map(p => `<option value="${p}">`).join("")}</datalist>
+    <div class="section-block" id="lista-form">
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label class="form-label">Nombre de la lista</label><input class="form-input" data-lf="nombre" value="${v(d.nombre)}" placeholder="Ej: Lista mayorista"></div>
+        <div class="form-group"><label class="form-label">Tipo</label><select class="form-select" data-lf="tipo">${Object.entries(TIPOS_LISTA).map(([k, t]) => `<option value="${k}" ${d.tipo === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <div class="form-group"><label class="form-label">Fecha</label><input type="date" class="form-input" data-lf="fecha" value="${v(d.fecha)}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Cliente (opcional)</label><input class="form-input" data-lf="cliente" value="${v(d.cliente)}" placeholder="Queda en blanco si es una lista general"></div>
+      </div>
+    </div>
+    ${d.secciones.map((s, si) => `
+    <div class="section-block">
+      <div class="lista-sec-head">
+        <input class="form-input lista-sec-titulo" data-s="${si}" data-f="titulo" value="${v(s.titulo)}" placeholder="Nombre de la sección (ej: Panadería)">
+        <button class="btn btn-ghost btn-sm" title="Subir sección" onclick="lsMovSeccion(${si},-1)" ${si === 0 ? "disabled" : ""}>↑</button>
+        <button class="btn btn-ghost btn-sm" title="Bajar sección" onclick="lsMovSeccion(${si},1)" ${si === d.secciones.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="btn btn-danger btn-sm" title="Borrar sección" onclick="lsDelSeccion(${si})">🗑️</button>
+      </div>
+      <div class="lista-item lista-item-head"><span>Producto</span><span>Presentación</span><span>Precio</span><span></span></div>
+      ${s.items.map((it, ii) => `
+      <div class="lista-item">
+        <textarea class="form-input" rows="1" data-s="${si}" data-i="${ii}" data-f="descripcion" placeholder="Descripción">${v(it.descripcion)}</textarea>
+        <input class="form-input" list="dl-presentaciones" data-s="${si}" data-i="${ii}" data-f="presentacion" value="${v(it.presentacion)}" placeholder="Unidad">
+        <input class="form-input" inputmode="decimal" data-s="${si}" data-i="${ii}" data-f="precio" value="${it.precio != null && it.precio !== "" ? Number(it.precio).toLocaleString("es-AR") : ""}" placeholder="$">
+        <div class="lista-item-btns">
+          <button class="btn btn-ghost btn-sm" title="Subir" onclick="lsMovItem(${si},${ii},-1)" ${ii === 0 ? "disabled" : ""}>↑</button>
+          <button class="btn btn-ghost btn-sm" title="Bajar" onclick="lsMovItem(${si},${ii},1)" ${ii === s.items.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="btn btn-danger btn-sm" title="Quitar" onclick="lsDelItem(${si},${ii})">✕</button>
+        </div>
+      </div>`).join("")}
+      <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="lsAddItem(${si})">＋ Producto</button>
+    </div>`).join("")}
+    <button class="btn btn-turq btn-sm" style="margin-bottom:16px" onclick="lsAddSeccion()">＋ Sección</button>
+    <div class="section-block">
+      <div class="form-group"><label class="form-label">Aclaración al pie</label><textarea class="form-input" rows="3" data-lf="nota">${v(d.nota)}</textarea></div>
+      <div class="text-muted" style="margin-top:8px">El contacto del pie se cambia en ⚙️ Configuración y vale para todas las listas.</div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:30px">
+      <button class="btn btn-ghost" onclick="listaCerrar()">Cancelar</button>
+      <button class="btn btn-primary" onclick="listaGuardar()">💾 Guardar lista</button>
+    </div>`;
+  // lo que se escribe va directo al borrador (sin volver a dibujar: no se pierde el foco)
+  container.oninput = e => {
+    const el = e.target, dd = state.listaEdit; if (!dd) return;
+    if (el.dataset.lf) dd[el.dataset.lf] = el.value;
+    else if (el.dataset.f === "titulo") dd.secciones[+el.dataset.s].titulo = el.value;
+    else if (el.dataset.f) { const it = dd.secciones[+el.dataset.s].items[+el.dataset.i]; it[el.dataset.f] = el.dataset.f === "precio" ? parsePrecioLista(el.value) : el.value; }
+    else return;
+    state.listaDirty = true;
+    if (el.tagName === "TEXTAREA" && el.dataset.f === "descripcion") { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
+  };
+  container.onchange = container.oninput;
+  container.querySelectorAll('textarea[data-f="descripcion"]').forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; });
+}
+
+function renderListaPreview(container, id) {
+  const l = state.listas[id], f = partesFecha(l.fecha), c = contactoLista();
+  container.innerHTML = `
+    <div class="no-print" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" onclick="listaCerrar()">← Volver</button>
+      <button class="btn btn-primary btn-sm" onclick="listaPdf('${id}')">⬇️ Descargar PDF</button>
+      <button class="btn btn-ghost btn-sm" onclick="listaEditar('${id}')">✏️ Editar</button>
+      <button class="btn btn-ghost btn-sm" onclick="listaDuplicar('${id}')">⧉ Duplicar</button>
+    </div>
+    <div class="lista-hoja">
+      <div class="lh-top">
+        <div class="lh-logo">${LOGO_WORDMARK_SVG}</div>
+        <div class="lh-fecha"><span>FECHA</span><b>${f.d}</b><b>${f.m}</b><b>${f.a}</b></div>
+      </div>
+      <div class="lh-titulos"><h1>LISTADO DE PRECIOS</h1><div class="lh-cliente">Cliente: <span>${escapeHtml(l.cliente || "")}</span></div></div>
+      <div class="lh-cols"><span></span><b>Presentación</b><b>Precio</b></div>
+      ${(l.secciones || []).map(s => `
+        <div class="lh-sec">
+          ${s.titulo ? `<h2>${escapeHtml(s.titulo)}</h2>` : ""}
+          ${(s.items || []).map(it => `<div class="lh-item"><span>• ${escapeHtml(it.descripcion)}</span><span>${escapeHtml(it.presentacion || "")}</span><span>${fmtPrecioLista(it.precio)}</span></div>`).join("")}
+        </div>`).join("")}
+      ${l.nota ? `<p class="lh-nota">${escapeHtml(l.nota)}</p>` : ""}
+      <div class="lh-pie">
+        <div><b>CONTACTO:</b>
+          ${c.telefonos ? `<div>📞 ${escapeHtml(c.telefonos)}</div>` : ""}${c.direccion ? `<div>📍 ${escapeHtml(c.direccion)}</div>` : ""}</div>
+        <div>${c.instagram ? `<div>📷 ${escapeHtml(c.instagram)}</div>` : ""}${c.email ? `<div>✉️ ${escapeHtml(c.email)}</div>` : ""}</div>
+        <div class="lh-pie-logo">${LOGO_MARK_SVG}</div>
+      </div>
+    </div>`;
+}
+
+// ── PDF ──
+const PDFMAKE_BASES = ["https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/", "https://unpkg.com/pdfmake@0.2.20/build/"];
+let _pdfMake = null;
+function cargarPdfMake() {
+  if (_pdfMake) return _pdfMake;
+  const script = src => new Promise((ok, mal) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok;
+    s.onerror = () => { s.remove(); mal(new Error("No se pudo cargar " + src)); };
+    document.head.appendChild(s);
+  });
+  _pdfMake = PDFMAKE_BASES.reduce((p, base) => p.catch(async () => {
+    if (!window.pdfMake?.createPdf) await script(base + "pdfmake.min.js");
+    await script(base + "vfs_fonts.js");
+    if (!window.pdfMake?.createPdf) throw new Error("pdfmake vacío");
+    return window.pdfMake;
+  }), Promise.reject(new Error("inicio")));
+  _pdfMake.catch(() => { _pdfMake = null; });
+  return _pdfMake;
+}
+// El logo (SVG) pasa a PNG para el PDF.
+function svgAPng(svg, ancho) {
+  return new Promise(ok => {
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    img.onload = () => {
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = ancho; cv.height = Math.round(ancho * img.naturalHeight / img.naturalWidth) || ancho;
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        ok(cv.toDataURL("image/png"));
+      } catch { ok(null); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ok(null); };
+    img.src = url;
+  });
+}
+let _listaPdfUrl = null;
+function modalListaPdf(html) {
+  let m = document.getElementById("lista-pdf-modal");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "lista-pdf-modal"; m.className = "modal-overlay no-print";
+    m.addEventListener("click", ev => { if (ev.target === m || ev.target.closest("[data-cerrar]")) cerrarModalListaPdf(); });
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `<div class="modal-card">${html}</div>`;
+}
+function cerrarModalListaPdf() {
+  document.getElementById("lista-pdf-modal")?.remove();
+  if (_listaPdfUrl) { const u = _listaPdfUrl; _listaPdfUrl = null; setTimeout(() => URL.revokeObjectURL(u), 60000); }
+}
+window.listaPdf = async function(id) {
+  const l = state.listas[id]; if (!l) return;
+  const f = partesFecha(l.fecha);
+  const nombre = `${String(l.nombre || "Lista de precios").replace(/[\\/:*?"<>|]+/g, " ").trim()} ${f.d}-${f.m}-${f.a}.pdf`;
+  cerrarModalListaPdf();
+  modalListaPdf(`<div class="section-title" style="margin-bottom:6px">Preparando el PDF…</div><div class="text-muted">${escapeHtml(nombre)}</div>`);
+  try {
+    const [pdfMake, logo, marca] = await Promise.all([cargarPdfMake(), svgAPng(LOGO_WORDMARK_SVG, 900), svgAPng(LOGO_MARK_SVG, 300)]);
+    const blob = await new Promise((ok, mal) => { try { pdfMake.createPdf(documentoListaPdf(l, logo, marca)).getBlob(ok); } catch (e) { mal(e); } });
+    _listaPdfUrl = URL.createObjectURL(blob);
+    modalListaPdf(`<div class="section-title" style="margin-bottom:6px">✓ PDF listo</div><div class="text-muted" style="margin-bottom:16px">${escapeHtml(nombre)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" style="text-decoration:none" href="${_listaPdfUrl}" download="${escapeHtml(nombre)}" id="lista-pdf-link">⬇️ Descargar PDF</a>
+      <button class="btn btn-ghost btn-sm" data-cerrar>Cerrar</button></div>`);
+  } catch (e) {
+    console.error(e);
+    modalListaPdf(`<div class="section-title" style="margin-bottom:6px">No se pudo armar el PDF</div>
+      <div class="text-muted" style="margin-bottom:16px">Revisá la conexión a internet y probá de nuevo. Mientras tanto podés imprimir la vista de la lista.</div>
+      <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" onclick="cerrarModalListaPdf();window.print()">🖨️ Imprimir</button><button class="btn btn-ghost btn-sm" data-cerrar>Cerrar</button></div>`);
+  }
+};
+window.cerrarModalListaPdf = cerrarModalListaPdf;
+
+function documentoListaPdf(l, logo, marca) {
+  const f = partesFecha(l.fecha), c = contactoLista();
+  const W = 595.28, M = 40, PIE = 96;
+  const celdaFecha = (t, b) => ({ text: t, alignment: "center", fontSize: b ? 15 : 12, margin: [6, 5, 6, 3] });
+  const content = [
+    { columns: [
+      logo ? { image: logo, width: 170 } : { text: "Candela", fontSize: 28, bold: true, color: "#E15D46", width: 170 },
+      { width: "*", text: "" },
+      { width: "auto", margin: [0, 18, 0, 0], table: { body: [[celdaFecha("FECHA"), celdaFecha(f.d, 1), celdaFecha(f.m, 1), celdaFecha(f.a, 1)]] },
+        layout: { hLineWidth: () => 1, vLineWidth: () => 1, hLineColor: () => "#22201F", vLineColor: () => "#22201F" } },
+    ] },
+    { columns: [
+      { text: "LISTADO DE PRECIOS", fontSize: 24, bold: true, width: "*" },
+      { text: [{ text: "Cliente: ", bold: true, italics: true }, { text: l.cliente || "", italics: true }], fontSize: 17, width: 190, margin: [0, 4, 0, 0] },
+    ], margin: [0, 26, 0, 18] },
+    { columns: [{ text: "", width: "*" }, { text: "Presentación", bold: true, fontSize: 11, width: 100 }, { text: "Precio", bold: true, fontSize: 13, width: 80 }], margin: [0, 0, 0, 4] },
+  ];
+  (l.secciones || []).forEach(s => {
+    const filas = (s.items || []).map(it => [
+      { columns: [{ text: "•", width: 12 }, { text: it.descripcion, width: "*" }] },
+      { text: it.presentacion || "", margin: [12, 0, 0, 0] },
+      { text: fmtPrecioLista(it.precio), margin: [8, 0, 0, 0] },
+    ]);
+    content.push({ stack: [
+      s.titulo ? { text: s.titulo, fontSize: 14, bold: true, margin: [0, 12, 0, 6] } : { text: "", margin: [0, 6, 0, 0] },
+      filas.length ? { table: { widths: ["*", 100, 80], dontBreakRows: true, body: filas }, layout: { defaultBorder: false, paddingLeft: () => 4, paddingRight: () => 2, paddingTop: () => 2.5, paddingBottom: () => 2.5 }, fontSize: 11.5 } : { text: "" },
+    ] });
+  });
+  if (l.nota) content.push({ text: l.nota, italics: true, fontSize: 8.5, color: "#3a3836", margin: [20, 26, 20, 0], unbreakable: true });
+  const linea = (lbl, t) => t ? { text: [{ text: lbl + "  ", bold: true, color: "#8a4a2a" }, t], fontSize: 10, margin: [0, 3, 0, 0] } : { text: "" };
+  return {
+    pageSize: "A4", pageMargins: [M, 40, M, PIE + 16],
+    info: { title: `${l.nombre} — ${f.d}/${f.m}/${f.a}`, author: "Candela" },
+    defaultStyle: { font: "Roboto", color: "#22201F" },
+    background: (pag, size) => ({ canvas: [{ type: "rect", x: 0, y: size.height - PIE, w: size.width, h: PIE, color: "#EEE3CF" }] }),
+    footer: (pag, total) => ({ margin: [M + 20, 10, M, 0], columns: [
+      { width: "*", stack: [{ text: "CONTACTO:", bold: true, fontSize: 10.5, color: "#5a2e14", margin: [0, 0, 0, 2] }, linea("Tel.", c.telefonos), linea("Dirección", c.direccion)] },
+      { width: "*", stack: [{ text: total > 1 ? `Página ${pag} de ${total}` : " ", fontSize: 8, color: "#9a9888", margin: [0, 0, 0, 2] }, linea("Instagram", c.instagram), linea("Mail", c.email)] },
+      marca ? { image: marca, width: 52, margin: [0, 0, 20, 0] } : { text: "", width: 0 },
+    ] }),
+    content,
+  };
+}
+
+window.guardarContactoLista = async function() {
+  const c = {};
+  ["telefonos", "direccion", "instagram", "email"].forEach(k => { c[k] = (document.getElementById("cfg-ct-" + k)?.value || "").trim(); });
+  try { await set(ref(db, "presupuestos/config/contactoLista"), c); showToast("Contacto guardado ✅"); }
+  catch (e) { console.error(e); showToast("No se pudo guardar. Revisá la conexión.", "danger"); }
+};
 
 // ── Bootstrap ────────────────────────────────────────────
 attachListeners();
