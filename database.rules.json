@@ -267,13 +267,13 @@
           ".validate": "(newData.val() === 'productos' || newData.val() === 'monto') && (!data.exists() || newData.val() === data.val())"
         },
         "encabezado": {
-          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "titulo": {
-          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "destacado": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "monto": {
           ".validate": "newData.isNumber() && newData.val() >= 1 && (!data.exists() || newData.val() === data.val())"
@@ -297,16 +297,16 @@
           ".validate": "(newData.val() === 'regalo' || newData.val() === 'venta') && (!data.exists() || newData.val() === data.val())"
         },
         "motivo": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "precio": {
-          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "pago": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "cliente": {
-          ".validate": "!data.exists()",
+          ".validate": "!data.exists() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com'))",
           "nombre": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
           },
@@ -318,13 +318,13 @@
           }
         },
         "nota": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120 && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "lote": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30 && (!data.exists() || newData.val() === data.val())"
         },
         "vence": {
-          ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
+          ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || (auth != null && newData.val() > now && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },
         "creado": {
           ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
