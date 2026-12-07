@@ -510,6 +510,7 @@ const Vouchers = (() => {
             <div class="vch-actions">
               ${est === "vigente" ? `<button class="btn btn-primary" onclick="Vouchers.canjear('${v.codigo}')">✅ Canjear ahora</button>` : ""}
               ${est === "vigente" ? accionesEnvio(v.codigo) : ""}
+              <button class="btn btn-outline btn-sm" onclick="Vouchers.editar('${v.codigo}')">✏️ Editar</button>
               ${est === "vigente" ? `<button class="btn btn-ghost btn-sm" onclick="Vouchers.anular('${v.codigo}')">🚫 Anular</button>` : ""}
             </div>
           </div>
@@ -570,6 +571,124 @@ const Vouchers = (() => {
       if (s && s.exists()) vouchers[codigo] = s.val();
       renderDetalle();
       toast("⚠️ No se pudo canjear: ya fue usado, venció o se anuló");
+    }
+  }
+
+  // ── Editar ────────────────────────────────────────────────
+  function editar(codigo) {
+    const v = vouchers[codigo];
+    if (!v) return;
+    const hoyStr = hoyIso();
+    const venceStr = v.vence ? new Date(v.vence - TZ_MS).toISOString().slice(0, 10) : sumarDiasIso(hoyStr, DIAS_VALIDEZ);
+    const contenido = v.tipo === "monto"
+      ? `<b>${pesos(v.monto)}</b> (monto fijo — no editable)`
+      : (v.items || []).filter(Boolean).map(i => `${i.cant} × ${i.nombre}`).join(", ") + " — no editable";
+
+    document.getElementById("modal-root").innerHTML = `
+      <div class="mbackdrop"><div class="modal" style="max-width:500px;width:100%">
+        <div class="mtitle">✏️ Editar voucher</div>
+        <div class="msub" style="font-size:13px;margin-bottom:14px">Podés cambiar el texto, los datos del cliente y la fecha de vencimiento. El producto no se puede modificar.</div>
+
+        <div class="fg mb8"><label class="fl" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--gray)">Producto (no editable)</label>
+          <div class="fc" style="background:#f5f4f0;color:var(--gray);cursor:default;user-select:none">${e(contenido)}</div></div>
+
+        <div class="fg mb8"><label class="fl" for="vch-e-enc">Frase de arriba</label>
+          <input class="fc" id="vch-e-enc" maxlength="40" value="${e(v.encabezado || "")}"></div>
+        <div class="fg mb8"><label class="fl" for="vch-e-tit">Título</label>
+          <input class="fc" id="vch-e-tit" maxlength="40" value="${e(v.titulo || "")}"></div>
+        <div class="fg mb8"><label class="fl" for="vch-e-dest">Texto grande</label>
+          <input class="fc" id="vch-e-dest" maxlength="20" value="${e(v.destacado || "")}"></div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="fg mb8"><label class="fl" for="vch-e-cli">Para (nombre)</label>
+            <input class="fc" id="vch-e-cli" maxlength="60" value="${e((v.cliente && v.cliente.nombre) || "")}" placeholder="Nombre del cliente"></div>
+          <div class="fg mb8"><label class="fl" for="vch-e-tel">WhatsApp</label>
+            <input class="fc" id="vch-e-tel" type="tel" inputmode="numeric" value="${e((v.cliente && v.cliente.telefono) || "")}" placeholder="387 512 3456"></div>
+        </div>
+
+        ${v.origen === "regalo" ? `
+        <div class="fg mb8"><label class="fl" for="vch-e-mot">Motivo</label>
+          <input class="fc" id="vch-e-mot" maxlength="60" value="${e(v.motivo || "")}" placeholder="Ej: Sorteo de Instagram">
+        </div>` : `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="fg mb8"><label class="fl" for="vch-e-precio">Cobrado ($)</label>
+            <input class="fc" id="vch-e-precio" type="number" min="0" value="${e(String(v.precio ?? ""))}"></div>
+          <div class="fg mb8"><label class="fl" for="vch-e-pago">Medio de pago</label>
+            <select class="fc" id="vch-e-pago"><option value="">Elegí…</option>${PAGOS.map(p => `<option ${v.pago === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        </div>`}
+
+        <div class="fg mb8"><label class="fl" for="vch-e-vence">Válido hasta</label>
+          <input class="fc" id="vch-e-vence" type="date" min="${hoyStr}" value="${e(venceStr)}"></div>
+        <div class="fg mb12"><label class="fl" for="vch-e-nota">Nota interna</label>
+          <input class="fc" id="vch-e-nota" maxlength="120" value="${e(v.nota || "")}" placeholder="Opcional"></div>
+
+        <div id="vch-e-err" style="color:#b83a25;font-size:13px;min-height:16px;margin-bottom:8px"></div>
+        <div class="fxc" style="justify-content:flex-end">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-primary" id="vch-e-ok" onclick="Vouchers.confirmarEditar('${e(codigo)}')">Guardar cambios</button>
+        </div>
+      </div></div>`;
+  }
+
+  async function confirmarEditar(codigo) {
+    const v = vouchers[codigo];
+    if (!v) return;
+    const enc   = document.getElementById("vch-e-enc").value.trim();
+    const tit   = document.getElementById("vch-e-tit").value.trim();
+    const dest  = document.getElementById("vch-e-dest").value.trim();
+    const cli   = document.getElementById("vch-e-cli").value.trim();
+    const telRaw = document.getElementById("vch-e-tel").value.trim();
+    const venceVal = document.getElementById("vch-e-vence").value;
+    const nota  = document.getElementById("vch-e-nota").value.trim();
+    const errBox = document.getElementById("vch-e-err");
+
+    if (enc.length < 2)  { errBox.textContent = "Completá la frase de arriba."; return; }
+    if (tit.length < 2)  { errBox.textContent = "Completá el título."; return; }
+    if (!dest)           { errBox.textContent = "Completá el texto grande."; return; }
+    if (!venceVal || finDelDia(venceVal) < ahora()) { errBox.textContent = "La fecha de vencimiento tiene que ser hoy o más adelante."; return; }
+    if (telRaw && !Fidel.normalizarTelefono(telRaw)) { errBox.textContent = "El WhatsApp tiene que tener 10 números: código de área sin 0 y número sin 15."; return; }
+
+    const patch = {
+      encabezado: enc,
+      titulo: tit,
+      destacado: dest,
+      vence: finDelDia(venceVal),
+    };
+
+    // cliente
+    const tel = telRaw ? Fidel.normalizarTelefono(telRaw) : null;
+    if (cli || tel) {
+      patch.cliente = { ...(v.cliente || {}) };
+      if (cli) patch.cliente.nombre = cli; else delete patch.cliente.nombre;
+      if (tel) patch.cliente.telefono = tel; else delete patch.cliente.telefono;
+    } else {
+      patch.cliente = null;
+    }
+
+    if (v.origen === "regalo") {
+      const mot = document.getElementById("vch-e-mot").value.trim();
+      patch.motivo = mot || null;
+    } else {
+      const precioVal = document.getElementById("vch-e-precio").value;
+      const pago = document.getElementById("vch-e-pago").value;
+      patch.precio = precioVal !== "" ? Math.round(Number(precioVal)) : null;
+      patch.pago = pago || null;
+    }
+
+    patch.nota = nota || null;
+
+    const btn = document.getElementById("vch-e-ok");
+    btn.disabled = true; btn.textContent = "Guardando…";
+    try {
+      await db.ref(`vouchers/${codigo}`).update(patch);
+      // limpiar PNG en caché para que se regenere con el nuevo texto
+      if (pngs[codigo]) { URL.revokeObjectURL(pngs[codigo].url); delete pngs[codigo]; }
+      closeModal();
+      toast("✅ Voucher actualizado");
+    } catch (err) {
+      console.error(err);
+      errBox.textContent = "No se pudo guardar. Revisá la conexión.";
+      btn.disabled = false; btn.textContent = "Guardar cambios";
     }
   }
 
@@ -1063,7 +1182,7 @@ const Vouchers = (() => {
 
   return {
     init, render, setTab, logout, buscar, abrir, cerrar, escanear, detenerEscaner,
-    canjear, confirmarCanje, anular, confirmarAnular,
+    canjear, confirmarCanje, anular, confirmarAnular, editar, confirmarEditar,
     campo, item, agregarItem, quitarItem, generar,
     setFiltro, setBusqueda, imprimir, enviar, descargar,
     // para pruebas
