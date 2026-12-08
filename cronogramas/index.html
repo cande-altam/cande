@@ -651,6 +651,7 @@
         <span id="moveHintMsg">✥ Modo mover activado: tocá a alguien para levantarlo, después tocá el casillero donde lo querés poner.</span>
         <button type="button" id="moveHintCancel">Salir</button>
       </div>
+      <div class="avisoSemana no-print" id="origenCambio"></div>
       <div class="avisoSemana no-print" id="avisoSemana"></div>
       <section class="card alerts no-print" style="margin-bottom:18px">
         <h2>Auditoría en vivo</h2>
@@ -896,7 +897,7 @@ onValue(vacacionesRef, snap=>{
 // (se ve en el encabezado). Un dispositivo con una copia guardada vieja del HTML no tiene
 // el código de sincronización nuevo aunque el deploy ya haya salido — pasó, costó horas de
 // diagnóstico en otro módulo de este sitio. Actualizar a mano en cada cambio importante.
-const APP_VERSION="2026-11-25 refuerzo-sl";
+const APP_VERSION="2026-12-08 semana-existente";
 /* ---------------- DATA MODEL ---------------- */
 const DAYS=[["lun","Lunes","Lun"],["mar","Martes","Mar"],["mie","Miércoles","Mié"],["jue","Jueves","Jue"],["vie","Viernes","Vie"],["sab","Sábado","Sáb"],["dom","Domingo","Dom"]];
 const ROLE_LABEL={barista:"Barista",cocina:"Cocina",ayudante:"Bacha/Envíos",cajero:"Cajero",atencion:"Atención",compras:"Compras"};
@@ -1249,9 +1250,11 @@ function loadWeek(key,seedWeekObj){
   persist();
   suspendHistory=false;
   if(key!==FALLBACK_WEEK_KEY&&window.CloudSyncWeek&&window.CloudSyncWeek.watch)window.CloudSyncWeek.watch(key);
+  revisarOrigen();
 }
 // crea una semana nueva para "dateStr" (preguntando si copiar la grilla actual como base) o, si ya
 // existe una semana con esa fecha, simplemente salta a ella — nunca pisa la que ya había.
+function lunesDe(iso){const d=new Date(iso+"T00:00:00");return addDaysISO(iso,-((d.getDay()+6)%7));}
 function addDaysISO(dateStr,n){
   const d=new Date(dateStr+"T00:00:00");d.setDate(d.getDate()+n);
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -1262,10 +1265,15 @@ function addDaysISO(dateStr,n){
 // en lo que ya hay guardado en este dispositivo (o en la que tenés abierta ahora mismo, si es esa);
 // si no la encuentra, arranca en blanco sin preguntar nada (nada de diálogos de confirmación: se
 // presta a que se entienda al revés y termine armando una semana vacía sin que te des cuenta).
-async function crearOAbrirSemana(dateStr){
+async function crearOAbrirSemana(dateStr,opts={}){
   if(!dateStr)return;
   const localWeeks=loadLocalWeeks();
-  if(Object.prototype.hasOwnProperty.call(localWeeks,dateStr)){loadWeek(dateStr);toast("Semana abierta");return;}
+  if(Object.prototype.hasOwnProperty.call(localWeeks,dateStr)){
+    // "↻ Nueva semana" sobre una semana que ya existe: antes se abría sin avisar, y si se había
+    // creado antes de tiempo (copia vieja) parecía que había copiado otra semana.
+    if(opts.preguntar&&!(await elegirSemanaExistente(dateStr,localWeeks[dateStr])))return;
+    loadWeek(dateStr);toast("Semana abierta");return;
+  }
   let remoteWeek=null,remoteConfirmed=false;
   // hay conexión real con la nube si el módulo de Firebase llegó a cargar (window.CloudSync existe
   // apenas carga, antes de que se resuelva ningún pedido) — si NO hay conexión, seguimos con el
@@ -1285,6 +1293,7 @@ async function crearOAbrirSemana(dateStr){
     }catch(e){console.error("chequeo de semana existente:",e);}
   }
   if(remoteConfirmed&&remoteWeek){
+    if(opts.preguntar&&!(await elegirSemanaExistente(dateStr,remoteWeek))){document.getElementById("weekStart").value=state.weekStart||"";return;}
     saveLocalWeek(dateStr,Object.assign(blankWeek(dateStr),remoteWeek));
     loadWeek(dateStr);
     toast("Semana abierta");
@@ -1342,7 +1351,7 @@ async function armarSemana(dateStr,online,rearmada){
   // El aviso queda guardado con la semana (se ve igual desde cualquier dispositivo). Va dentro de
   // "comments" porque es un campo que todas las versiones del sitio conservan al guardar: un
   // dispositivo con una copia vieja de la página no lo borra.
-  seed.comments[AVISO_KEY]=JSON.stringify({ts:Date.now(),desde:prevWeek?prevKey:null,copio,revisado,quitados,vaciados,refuerzos,rearmada,visto:false});
+  seed.comments[AVISO_KEY]=JSON.stringify({ts:Date.now(),desde:prevWeek?prevKey:null,copio,revisado,quitados,vaciados,refuerzos,rearmada,visto:false,huella:prevWeek?huellaSemana(prevWeek):null});
   return seed;
 }
 // La versión más nueva de una semana guardada: la de la nube si hay conexión; si no, la de este dispositivo.
@@ -1354,11 +1363,11 @@ async function semanaGuardada(key,online){
 }
 // "Rearmar esta semana": la vuelve a armar desde la anterior con las reglas de semana nueva. Es un
 // cambio común (se deshace con ↩️, queda en el historial y llega solo a los otros dispositivos).
-async function rearmarSemana(){
+async function rearmarSemana(sinPreguntar){
   const ws=state.weekStart;
   if(!ws){toast("Primero elegí la fecha de la semana");return;}
   const prev=addDaysISO(ws,-7);
-  if(!confirm(`¿Rearmar la semana ${fmtWeekRange(ws)}?\n\nSe reemplaza todo lo cargado en esta semana (grilla, refuerzos, ausencias, comentarios y reglas de la semana) por una copia de la semana ${fmtWeekRange(prev)}, sacando a quienes tienen vacaciones confirmadas.\n\nSe puede deshacer con ↩️.`))return;
+  if(sinPreguntar!==true&&!confirm(`¿Rearmar la semana ${fmtWeekRange(ws)}?\n\nSe reemplaza todo lo cargado en esta semana (grilla, refuerzos, ausencias, comentarios y reglas de la semana) por una copia de la semana ${fmtWeekRange(prev)}, sacando a quienes tienen vacaciones confirmadas.\n\nSe puede deshacer con ↩️.`))return;
   const online=!!(window.CloudSync&&window.CloudSyncWeek);
   toast("Rearmando la semana…");
   const seed=await armarSemana(ws,online,true);
@@ -1371,6 +1380,72 @@ async function rearmarSemana(){
   persist();
   window.scrollTo({top:0,behavior:"smooth"});
   toast("Semana rearmada ✅");
+  revisarOrigen();
+}
+
+/* ---------------- SEMANA YA EXISTENTE / ORIGEN CAMBIADO ---------------- */
+// Huella de lo que se copia de una semana (grilla, refuerzos manuales y ½): sirve para saber si la
+// semana de origen cambió después de copiarla.
+function huellaSemana(w){
+  const m=mediosBase((w&&w.comments)||{});
+  const txt=jsonComoFirebase({a:(w&&w.assign)||{},e:((w&&w.ex)||[]).filter(e=>!e.auto).map(e=>[e.n,e.day,e.shift,e.loc,e.role,!!e.half]),m});
+  let h=5381;for(let i=0;i<txt.length;i++)h=((h*33)^txt.charCodeAt(i))>>>0;
+  return h.toString(36);
+}
+function avisoDe(w){try{return JSON.parse((w&&w.comments&&w.comments[AVISO_KEY])||"null");}catch(e){return null;}}
+// Diálogo: la semana ya existe → abrirla, rearmarla desde la anterior o cancelar. Devuelve true si
+// hay que abrirla (y la rearma después si se eligió eso).
+function elegirSemanaExistente(dateStr,w){
+  const a=avisoDe(w),prev=addDaysISO(dateStr,-7);
+  const vacia=!Object.keys((w&&w.assign)||{}).length&&!((w&&w.ex)||[]).some(e=>!e.auto);
+  const detalle=a
+    ? `(${a.rearmada?"rearmada":"creada"} el ${new Date(a.ts).toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"})}${a.desde?`, copiada de la ${fmtWeekRange(a.desde)}`:""})`
+    : vacia?"(está vacía)":"";
+  return new Promise(ok=>{
+    const ov=document.createElement("div");
+    ov.className="noteOverlay";ov.id="semExisteOverlay";
+    ov.innerHTML=`<div class="noteCard"><div class="noteHead"><span>La semana ${fmtWeekRange(dateStr)} ya existe</span><button type="button" data-r="no" aria-label="Cerrar">×</button></div>
+      <div class="noteBody" style="font-size:13px;line-height:1.5">Esa semana ya estaba armada ${detalle}. ¿Qué querés hacer?</div>
+      <div class="noteActions" style="flex-wrap:wrap">
+        <button type="button" class="btn" data-r="abrir">Abrirla tal cual</button>
+        <button type="button" class="btn primary" data-r="rearmar">🔁 Rearmarla copiando la ${fmtWeekRange(prev)}</button>
+        <button type="button" class="btn ghost" data-r="no">Cancelar</button>
+      </div></div>`;
+    const fin=r=>{ov.remove();
+      if(r==="rearmar"){ok(true);setTimeout(()=>{if(state.weekStart===dateStr)rearmarSemana(true);},0);}
+      else ok(r==="abrir");};
+    ov.addEventListener("click",e=>{const b=e.target.closest("[data-r]");if(b)fin(b.dataset.r);else if(e.target===ov)fin("no");});
+    document.body.appendChild(ov);
+  });
+}
+// ¿La semana de la que se copió esta cambió después? Se mira una vez al abrir la semana.
+let origenCambio=null; // {key, desde, huellaActual}
+let _origenToken=0;
+async function revisarOrigen(){
+  const key=state.weekStart,a=leerAviso(),tok=++_origenToken;
+  origenCambio=null;
+  if(!key||!a||!a.desde||!a.huella){renderOrigenCambio();return;}
+  const online=!!(window.CloudSync&&window.CloudSyncWeek);
+  const w=await semanaGuardada(a.desde,online);
+  if(tok!==_origenToken||state.weekStart!==key)return;
+  const h=w?huellaSemana(w):null;
+  if(h&&h!==a.huella)origenCambio={key,desde:a.desde,huellaActual:h};
+  renderOrigenCambio();
+}
+function renderOrigenCambio(){
+  const el=document.getElementById("origenCambio");if(!el)return;
+  const o=origenCambio;
+  if(!o||o.key!==state.weekStart){el.innerHTML="";return;}
+  el.innerHTML=`<div class="avTxt"><div class="avCrit">⚠️ La semana ${fmtWeekRange(o.desde)} cambió después de copiarla en esta.</div>
+    <div>Si querés traer esos cambios, rearmá esta semana (se reemplaza lo cargado acá).</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm primary" id="origenRearmar">🔁 Rearmar</button>
+    <button type="button" class="btn sm" id="origenIgnorar" title="Dejar esta semana como está y no volver a avisar (en ningún dispositivo)">Ignorar</button></div>`;
+  document.getElementById("origenRearmar").onclick=()=>rearmarSemana();
+  document.getElementById("origenIgnorar").onclick=()=>{
+    const a=leerAviso();if(!a)return;
+    a.huella=o.huellaActual;state.comments[AVISO_KEY]=JSON.stringify(a);
+    origenCambio=null;persist();renderOrigenCambio();toast("Listo, no se vuelve a avisar");
+  };
 }
 
 /* ---------------- AVISO DE SEMANA NUEVA ---------------- */
@@ -1870,6 +1945,7 @@ function render(){
   renderNotes();
   renderFeriadoBand();
   renderAvisoSemana();
+  renderOrigenCambio();
   renderSched(v.worked,empty);
   renderTeam(v);
   renderPairPreview();
@@ -3034,8 +3110,11 @@ function initControls(){
   // la fecha ahora identifica QUÉ semana abrir — si ya existe una semana con esa fecha, salta a
   // ella (sin tocarla ni tocar la que tenías); si es una fecha nueva, ofrece crearla.
   document.getElementById("weekStart").addEventListener("change",e=>{
-    const val=e.target.value;
+    let val=e.target.value;
     if(!val){document.getElementById("weekStart").value=state.weekStart||"";return;}
+    // las semanas empiezan el lunes: cualquier día elegido lleva al lunes de esa semana
+    const lun=lunesDe(val);
+    if(lun!==val){val=lun;e.target.value=lun;toast(`Las semanas empiezan el lunes: vamos a la del ${fmtWeekRange(lun)}`);}
     if(val===state.weekStart)return;
     crearOAbrirSemana(val);
   });
@@ -3097,8 +3176,8 @@ function initControls(){
   document.getElementById("btnNew").addEventListener("click",()=>{
     // avanza 7 días desde la semana actual (o desde hoy si todavía no había fecha) y abre/crea esa
     // semana — crearOAbrirSemana ya se encarga de copiarla de la semana anterior como base.
-    const val=state.weekStart?addDaysISO(state.weekStart,7):addDaysISO(new Date().toISOString().slice(0,10),0);
-    crearOAbrirSemana(val);
+    const val=state.weekStart?addDaysISO(state.weekStart,7):lunesDe(new Date().toISOString().slice(0,10));
+    crearOAbrirSemana(val,{preguntar:true});
   });
   document.getElementById("ruleType").addEventListener("change",e=>{
     const cierre=e.target.value==="cierre";
@@ -3436,6 +3515,7 @@ function applyRemoteWeek(detail){
   if(jsonComoFirebase(weekPart(state))!==jsonComoFirebase(remote)||jsonComoFirebase(configPart(state))!==configAntes)persist();
   setSyncStatus("ok");
   toast("Esta semana se actualizó desde otro dispositivo ☁️");
+  revisarOrigen();
 }
 // lista liviana de semanas (para el selector) — se combina con lo que ya hay en este dispositivo
 // por si una semana nueva creada offline todavía no llegó a la nube.
@@ -3482,6 +3562,7 @@ useHistoryBucket(bootWeekKey);
 persist();
 fillPersonSelects();
 initControls();
+setTimeout(revisarOrigen,1500); // al abrir la página: ¿cambió la semana de la que se copió la abierta?
 document.getElementById("btnLogout").addEventListener("click",()=>{
   sessionStorage.removeItem(AUTH_KEY);
   document.getElementById("appWrap").style.display="none";
