@@ -323,6 +323,12 @@
         "lote": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30 && (!data.exists() || newData.val() === data.val())"
         },
+        "logoUrl": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
+        },
+        "linktreeUrl": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500 && (!data.exists() || newData.val() === data.val() || (auth != null && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
+        },
         "vence": {
           ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || (auth != null && newData.val() > now && (root.child('fidelizacion/staff/' + auth.uid).exists() || auth.token.email === 'gerencia@candela-app.com')))"
         },

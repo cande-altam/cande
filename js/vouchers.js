@@ -40,6 +40,7 @@ const Vouchers = (() => {
   let busqueda = "";
   let scanner = null;
   let pngs = {};                // codigo -> { blob, url } del dorso (para compartir al toque)
+  let linktreeUrl = "";
 
   const el = () => document.getElementById("vouchers-content");
 
@@ -127,11 +128,13 @@ const Vouchers = (() => {
     db.ref("vouchers").on("value", s => { vouchers = s.val() || {}; cargados = true; refrescar(); },
       err => { console.error(err); toast("⚠️ No se pudieron leer los vouchers. ¿Están publicadas las reglas?"); });
     db.ref("fidelizacion/locales").on("value", s => { locales = s.val() || Fidel.LOCALES_DEFAULT; });
+    db.ref("config/linktreeUrl").on("value", s => { linktreeUrl = s.val() || ""; });
   }
   function dejarDeEscuchar() {
     if (!escuchando) return;
     db.ref("vouchers").off();
     db.ref("fidelizacion/locales").off();
+    db.ref("config/linktreeUrl").off();
     escuchando = false; vouchers = {}; cargados = false; actual = null;
   }
 
@@ -325,7 +328,20 @@ const Vouchers = (() => {
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     ctx.fillStyle = ROJO;
-    const X = 20.47, ANCHO = 136;   // hasta antes del recuadro del QR
+    const X = 20.47, ANCHO = 148;
+
+    // Logo empresa colaboradora (arriba izquierda, si está cargado)
+    if (v.logoUrl) {
+      try {
+        const logo = await new Promise((ok, fail) => {
+          const img = new Image(); img.crossOrigin = "anonymous";
+          img.onload = () => ok(img); img.onerror = fail; img.src = v.logoUrl;
+        });
+        const maxH = 18, maxW = 60;
+        const ratio = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight);
+        ctx.drawImage(logo, X, VB.y + 10, logo.naturalWidth * ratio, logo.naturalHeight * ratio);
+      } catch (_) {}
+    }
 
     // "¡Felicidades! Ganaste:"
     ajustar(ctx, v.encabezado || "", 500, 7, ANCHO, 4);
@@ -339,42 +355,81 @@ const Vouchers = (() => {
     ajustar(ctx, dest, 700, 32.4, ANCHO, 12);
     ctx.fillText(dest, X, 89.1);
 
-    // Píldora "Cupón válido para canjear hasta el día 31/07/2026"
+    // Para: beneficiario (si está cargado)
+    let pyStart = 96.73;
+    if (v.cliente && v.cliente.nombre) {
+      const paraText = `Para: ${v.cliente.nombre}`;
+      ajustar(ctx, paraText, 500, 6, ANCHO, 4);
+      ctx.fillText(paraText, X, 94.5);
+      pyStart = 101;
+    }
+
+    // Píldora "Cupón válido para canjear hasta el día DD/MM/AAAA"
     const p1 = "Cupón válido para canjear hasta el día ", p2 = fmtDia(v.vence);
     const tam = 4.95;
     ctx.font = `300 ${tam}px ${FUENTE}`; const w1 = ctx.measureText(p1).width;
     ctx.font = `700 ${tam}px ${FUENTE}`; const w2 = ctx.measureText(p2).width;
-    const PAD = 2.38, PY = 96.73, PH = 7.18;
+    const PAD = 2.38, PH = 7.18;
     ctx.fillStyle = ROJO;
-    redondeado(ctx, X, PY, w1 + w2 + PAD * 2, PH, PH / 2);
+    redondeado(ctx, X, pyStart, w1 + w2 + PAD * 2, PH, PH / 2);
     ctx.fill();
     ctx.fillStyle = CREMA;
-    ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, 102.05);
-    ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, 102.05);
+    ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, pyStart + 5.32);
+    ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, pyStart + 5.32);
 
-    // Recuadro rojo (ya está en el fondo): leyenda, código y QR
+    // ── Panel derecho: QR del Linktree + código alfanumérico ──
     const CX = 205.12;
     ctx.textAlign = "center";
     ctx.fillStyle = CREMA;
-    ajustar(ctx, "Presentalo en caja", 500, 5.5, 62, 3);
-    ctx.fillText("Presentalo en caja", CX, 37.3);
-    ajustar(ctx, v.codigo, 700, 5.9, 62, 3);
-    ctx.fillText(v.codigo, CX, 43.28);
 
-    const Q = { x: 173.17, y: 45.08, l: 64.03 };
+    ajustar(ctx, "¡Seguinos!", 500, 5.5, 62, 3);
+    ctx.fillText("¡Seguinos!", CX, 34);
+
+    const Q = { x: 173.17, y: 37, l: 64.03 };
     ctx.fillStyle = CREMA;
     ctx.fillRect(Q.x, Q.y, Q.l, Q.l);
-    const qr = qrcode(0, "M");
-    qr.addData(v.codigo);
-    qr.make();
-    const n = qr.getModuleCount(), margen = 2, m = Q.l / (n + 2 * margen);
-    ctx.fillStyle = ROJO;
-    ctx.beginPath();   // un solo trazado: sin rayitas entre los cuadraditos
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) ctx.rect(Q.x + (c + margen) * m, Q.y + (r + margen) * m, m, m);
+
+    const ltUrl = v.linktreeUrl || linktreeUrl;
+    if (ltUrl) {
+      try {
+        const qr = qrcode(0, "M");
+        qr.addData(ltUrl);
+        qr.make();
+        const n = qr.getModuleCount(), margen = 2, m = Q.l / (n + 2 * margen);
+        ctx.fillStyle = ROJO;
+        ctx.beginPath();
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+          if (qr.isDark(r, c)) ctx.rect(Q.x + (c + margen) * m, Q.y + (r + margen) * m, m, m);
+        }
+        ctx.fill("nonzero");
+      } catch (err) { console.error("QR linktree:", err); }
     }
-    ctx.fill("nonzero");
+
+    // Código alfanumérico
+    ctx.fillStyle = CREMA;
+    const yBase = Q.y + Q.l;  // ≈ 101
+    ajustar(ctx, "Presentalo en caja", 500, 5, 62, 3);
+    ctx.fillText("Presentalo en caja", CX, yBase + 10);
+    ajustar(ctx, v.codigo, 700, 5.5, 62, 3);
+    ctx.fillText(v.codigo, CX, yBase + 17);
+
     return canvas;
+  }
+
+  // PNG envuelto en fondo crema para compartir por celular (formato portrait)
+  async function envolverPng(dorsoCv) {
+    const W = dorsoCv.width, H = dorsoCv.height;
+    const PAD = Math.round(H * 0.28);
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H + PAD * 2;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = CREMA;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.shadowColor = "rgba(34,32,31,0.20)";
+    ctx.shadowBlur = Math.round(H * 0.07);
+    ctx.shadowOffsetY = Math.round(H * 0.025);
+    ctx.drawImage(dorsoCv, 0, PAD);
+    return cv;
   }
 
   async function dibujarFrente(canvas) {
@@ -392,7 +447,9 @@ const Vouchers = (() => {
     const v = vouchers[codigo];
     if (!v || pngs[codigo]) return pngs[codigo];
     try {
-      const blob = await aBlob(await dibujarDorso(document.createElement("canvas"), v));
+      const dorso = await dibujarDorso(document.createElement("canvas"), v);
+      const wrapper = await envolverPng(dorso);
+      const blob = await aBlob(wrapper);
       pngs[codigo] = { blob, url: URL.createObjectURL(blob) };
     } catch (err) { console.error(err); }
     return pngs[codigo];
@@ -619,8 +676,10 @@ const Vouchers = (() => {
 
         <div class="fg mb8"><label class="fl" for="vch-e-vence">Válido hasta</label>
           <input class="fc" id="vch-e-vence" type="date" min="${hoyStr}" value="${e(venceStr)}"></div>
-        <div class="fg mb12"><label class="fl" for="vch-e-nota">Nota interna</label>
+        <div class="fg mb8"><label class="fl" for="vch-e-nota">Nota interna</label>
           <input class="fc" id="vch-e-nota" maxlength="120" value="${e(v.nota || "")}" placeholder="Opcional"></div>
+        <div class="fg mb12"><label class="fl" for="vch-e-logo">Logo empresa (URL, opcional)</label>
+          <input class="fc" id="vch-e-logo" type="url" maxlength="500" value="${e(v.logoUrl || '')}" placeholder="https://ejemplo.com/logo.png"></div>
 
         <div id="vch-e-err" style="color:#b83a25;font-size:13px;min-height:16px;margin-bottom:8px"></div>
         <div class="fxc" style="justify-content:flex-end">
@@ -676,6 +735,8 @@ const Vouchers = (() => {
     }
 
     patch.nota = nota || null;
+    const logoUrl = document.getElementById("vch-e-logo").value.trim();
+    patch.logoUrl = logoUrl || null;
 
     const btn = document.getElementById("vch-e-ok");
     btn.disabled = true; btn.textContent = "Guardando…";
@@ -690,6 +751,16 @@ const Vouchers = (() => {
       errBox.textContent = "No se pudo guardar. Revisá la conexión.";
       btn.disabled = false; btn.textContent = "Guardar cambios";
     }
+  }
+
+  async function guardarLinktree() {
+    const url = document.getElementById("vch-lt").value.trim();
+    try {
+      await db.ref("config/linktreeUrl").set(url || null);
+      linktreeUrl = url;
+      toast("✅ URL del Linktree guardada");
+      dibujarPrevia();
+    } catch (err) { console.error(err); toast("⚠️ No se pudo guardar el Linktree"); }
   }
 
   // ── Anular ────────────────────────────────────────────────
@@ -773,7 +844,7 @@ const Vouchers = (() => {
       items: [{ cant: 2, nombre: "" }],
       monto: "", titulo: "", destacado: "GRATIS", encabezado: ENCABEZADO.regalo,
       motivo: "", precio: "", pago: "", clienteNombre: "", clienteTel: "", nota: "",
-      vence: sumarDiasIso(hoyIso(), DIAS_VALIDEZ), cantidad: 1,
+      vence: sumarDiasIso(hoyIso(), DIAS_VALIDEZ), cantidad: 1, logoUrl: "",
     };
   }
 
@@ -844,6 +915,17 @@ const Vouchers = (() => {
           </div>
           <div class="fg"><label class="fl" for="vch-nota">Nota interna (opcional)</label>
             <input class="fc" id="vch-nota" maxlength="120" value="${e(f.nota)}" oninput="Vouchers.campo('nota',this.value,true)"></div>
+          <div class="fg"><label class="fl" for="vch-logo">Logo empresa (URL, opcional)</label>
+            <input class="fc" id="vch-logo" type="url" maxlength="500" value="${e(f.logoUrl || '')}" placeholder="https://ejemplo.com/logo.png" oninput="Vouchers.campo('logoUrl',this.value,true)"></div>
+
+          <div style="border-top:1px solid var(--cream-dark);margin:16px 0 12px"></div>
+          <div class="fl mb8" style="font-size:12px;color:var(--gray);text-transform:uppercase;letter-spacing:.6px">QR del negocio (Linktree)</div>
+          <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px">
+            <div class="fg" style="flex:1;margin-bottom:0"><label class="fl" for="vch-lt">URL del Linktree</label>
+              <input class="fc" id="vch-lt" type="url" placeholder="https://linktr.ee/..." value="${e(linktreeUrl)}"></div>
+            <button class="btn btn-outline btn-sm" onclick="Vouchers.guardarLinktree()" style="flex-shrink:0">Guardar</button>
+          </div>
+          <div class="ss" style="color:var(--gray);margin-bottom:14px">Esta URL se usa para el QR en todos los vouchers.</div>
 
           <div id="vch-gen-err" style="color:#b83a25;font-size:13px;min-height:18px"></div>
           <button class="btn btn-primary btn-block" id="vch-gen-btn" onclick="Vouchers.generar()">🎟️ Generar voucher</button>
@@ -900,6 +982,8 @@ const Vouchers = (() => {
       titulo: f.titulo.trim() || (f.tipo === "monto" ? "Gift card" : ""),
       destacado: f.destacado.trim(),
       vence: f.vence ? finDelDia(f.vence) : finDelDia(sumarDiasIso(hoyIso(), DIAS_VALIDEZ)),
+      ...(f.logoUrl && f.logoUrl.trim() ? { logoUrl: f.logoUrl.trim() } : {}),
+      ...(f.clienteNombre.trim() ? { cliente: { nombre: f.clienteNombre.trim() } } : {}),
     };
   }
 
@@ -963,6 +1047,8 @@ const Vouchers = (() => {
       if (tel) datos.cliente.telefono = tel;
     }
     if (f.nota.trim()) datos.nota = f.nota.trim();
+    if (f.logoUrl && f.logoUrl.trim()) datos.logoUrl = f.logoUrl.trim();
+    if (linktreeUrl) datos.linktreeUrl = linktreeUrl;
     const n = parseInt(f.cantidad, 10);
     if (n > 1) datos.lote = db.ref("vouchers").push().key;
 
@@ -1115,7 +1201,6 @@ const Vouchers = (() => {
     if (!win) return toast("⚠️ El navegador bloqueó la ventana de impresión");
     win.document.write(`<p style="font-family:sans-serif;padding:20px">Preparando vouchers…</p>`);
     try {
-      const frente = (await dibujarFrente(document.createElement("canvas"))).toDataURL("image/png");
       const dorsos = [];
       for (const c of lista) dorsos.push((await dibujarDorso(document.createElement("canvas"), vouchers[c])).toDataURL("image/png"));
       const mmW = (VB.w * 25.4 / 72).toFixed(2), mmH = (VB.h * 25.4 / 72).toFixed(2);
@@ -1126,13 +1211,12 @@ const Vouchers = (() => {
           @page{size:A4;margin:10mm}
           body{font-family:sans-serif}
           .ayuda{font-size:9pt;color:#777;margin-bottom:5mm}
-          .par{display:flex;margin-bottom:5mm;break-inside:avoid;width:max-content;outline:.2mm dashed #bbb}
-          .par img{width:${mmW}mm;height:${mmH}mm;display:block}
-          .par img+img{border-left:.2mm dashed #bbb}
+          .vch{display:inline-block;margin:0 2.5mm 5mm;outline:.2mm dashed #bbb;break-inside:avoid;vertical-align:top}
+          .vch img{width:${mmW}mm;height:${mmH}mm;display:block}
           @media print{.ayuda{display:none}}
         </style></head><body>
-        <div class="ayuda">Recortá por el contorno punteado y doblá por la línea del medio: queda el voucher de doble faz (${mmW} × ${mmH} mm).</div>
-        ${dorsos.map(d => `<div class="par"><img src="${d}"><img src="${frente}"></div>`).join("")}
+        <div class="ayuda">Recortá por el contorno punteado. Tamaño: ${mmW} × ${mmH} mm.</div>
+        ${dorsos.map(d => `<div class="vch"><img src="${d}"></div>`).join("")}
         </body></html>`);
       win.document.close();
       win.focus();
@@ -1183,7 +1267,7 @@ const Vouchers = (() => {
   return {
     init, render, setTab, logout, buscar, abrir, cerrar, escanear, detenerEscaner,
     canjear, confirmarCanje, anular, confirmarAnular, editar, confirmarEditar,
-    campo, item, agregarItem, quitarItem, generar,
+    campo, item, agregarItem, quitarItem, generar, guardarLinktree,
     setFiltro, setBusqueda, imprimir, enviar, descargar,
     // para pruebas
     _normalizarCodigo: normalizarCodigo, _nuevoCodigo: nuevoCodigo, _dibujarDorso: dibujarDorso, _dibujarFrente: dibujarFrente,
