@@ -382,12 +382,12 @@ const Vouchers = (() => {
     ctx.textAlign = "center";
     ctx.fillStyle = CREMA;
 
-    // Label invitando a ver la carta
-    ajustar(ctx, "Carta y locales", 500, 5, 62, 3);
-    ctx.fillText("Carta y locales", CX, 27);
+    // Label invitando a ver la carta — y=34 está dentro del panel rojo
+    ajustar(ctx, "Carta y locales →", 500, 5, 62, 3);
+    ctx.fillText("Carta y locales →", CX, 34);
 
-    // QR — sube a y=30 para dejar espacio al código abajo
-    const Q = { x: 173.17, y: 30, l: 64.03 };
+    // QR en la misma posición original para mantener el layout del panel
+    const Q = { x: 173.17, y: 37, l: 64.03 };
     ctx.fillStyle = CREMA;
     ctx.fillRect(Q.x, Q.y, Q.l, Q.l);
 
@@ -405,21 +405,13 @@ const Vouchers = (() => {
         }
         ctx.fill("nonzero");
       } catch (err) { console.error("QR linktree:", err); }
-    } else {
-      // Placeholder hasta que se configure la URL
-      ctx.fillStyle = "rgba(227,78,68,0.35)";
-      ctx.font = `400 4px ${FUENTE}`;
-      ctx.fillText("Configurá la URL", CX, Q.y + Q.l / 2 - 2.5);
-      ctx.fillText("del Linktree ↑", CX, Q.y + Q.l / 2 + 3);
     }
 
-    // Código alfanumérico — yBase ≈ 94, todo dentro del panel
+    // Código alfanumérico — yBase ≈ 101; código a y=107, dentro del panel
     ctx.fillStyle = CREMA;
     const yBase = Q.y + Q.l;
-    ajustar(ctx, "Presentalo en caja", 400, 4.5, 62, 3);
-    ctx.fillText("Presentalo en caja", CX, yBase + 8);
     ajustar(ctx, v.codigo, 700, 5.5, 62, 3);
-    ctx.fillText(v.codigo, CX, yBase + 14.5);
+    ctx.fillText(v.codigo, CX, yBase + 6);
 
     return canvas;
   }
