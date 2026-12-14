@@ -419,8 +419,8 @@ const Vouchers = (() => {
   // PNG envuelto en fondo crema para compartir por celular (formato portrait)
   async function envolverPng(dorsoCv) {
     const W = dorsoCv.width, H = dorsoCv.height;
-    // Formato 4:3 landscape: ancho fijo, alto = ancho × 3/4
-    const canvasH = Math.round(W * 3 / 4);
+    // Formato 3:4 portrait: ancho fijo, alto = ancho × 4/3
+    const canvasH = Math.round(W * 4 / 3);
     const padY = Math.round((canvasH - H) / 2);
     const cv = document.createElement("canvas");
     cv.width = W; cv.height = canvasH;
