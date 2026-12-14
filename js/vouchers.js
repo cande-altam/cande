@@ -40,7 +40,7 @@ const Vouchers = (() => {
   let busqueda = "";
   let scanner = null;
   let pngs = {};                // codigo -> { blob, url } del dorso (para compartir al toque)
-  let linktreeUrl = "";
+  let linktreeUrl = "https://t.mtrbio.com/Candela-cafe";
 
   const el = () => document.getElementById("vouchers-content");
 
@@ -128,7 +128,7 @@ const Vouchers = (() => {
     db.ref("vouchers").on("value", s => { vouchers = s.val() || {}; cargados = true; refrescar(); },
       err => { console.error(err); toast("⚠️ No se pudieron leer los vouchers. ¿Están publicadas las reglas?"); });
     db.ref("fidelizacion/locales").on("value", s => { locales = s.val() || Fidel.LOCALES_DEFAULT; });
-    db.ref("config/linktreeUrl").on("value", s => { linktreeUrl = s.val() || ""; });
+    db.ref("config/linktreeUrl").on("value", s => { linktreeUrl = s.val() || "https://t.mtrbio.com/Candela-cafe"; });
   }
   function dejarDeEscuchar() {
     if (!escuchando) return;
