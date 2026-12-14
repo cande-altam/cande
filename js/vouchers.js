@@ -383,8 +383,8 @@ const Vouchers = (() => {
     ctx.fillStyle = CREMA;
 
     // Label invitando a ver la carta — y=34 está dentro del panel rojo
-    ajustar(ctx, "Carta y locales →", 500, 5, 62, 3);
-    ctx.fillText("Carta y locales →", CX, 34);
+    ajustar(ctx, "Carta y locales ↓", 500, 5, 62, 3);
+    ctx.fillText("Carta y locales ↓", CX, 34);
 
     // QR en la misma posición original para mantener el layout del panel
     const Q = { x: 173.17, y: 37, l: 64.03 };
@@ -419,16 +419,18 @@ const Vouchers = (() => {
   // PNG envuelto en fondo crema para compartir por celular (formato portrait)
   async function envolverPng(dorsoCv) {
     const W = dorsoCv.width, H = dorsoCv.height;
-    const PAD = Math.round(H * 0.28);
+    // Formato 4:3 landscape: ancho fijo, alto = ancho × 3/4
+    const canvasH = Math.round(W * 3 / 4);
+    const padY = Math.round((canvasH - H) / 2);
     const cv = document.createElement("canvas");
-    cv.width = W; cv.height = H + PAD * 2;
+    cv.width = W; cv.height = canvasH;
     const ctx = cv.getContext("2d");
     ctx.fillStyle = CREMA;
     ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.shadowColor = "rgba(34,32,31,0.20)";
     ctx.shadowBlur = Math.round(H * 0.07);
     ctx.shadowOffsetY = Math.round(H * 0.025);
-    ctx.drawImage(dorsoCv, 0, PAD);
+    ctx.drawImage(dorsoCv, 0, padY);
     return cv;
   }
 
