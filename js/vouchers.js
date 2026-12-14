@@ -322,62 +322,75 @@ const Vouchers = (() => {
 
   async function dibujarDorso(canvas, v) {
     await cargarFuentes();
-    const fondo = await cargarImg("img/voucher-dorso.svg");
     const ctx = prepararLienzo(canvas);
 
-    const SVG_ORIG_H = 142.242;  // altura original del SVG de fondo
-    const PANEL_Y    = 200;      // inicio del panel rojo inferior
     const X     = 18;
-    const ANCHO = VB.w - 36;    // márgenes simétricos 18pt a cada lado
-    const CX    = VB.w / 2;     // centro horizontal del card
+    const ANCHO = VB.w - 36;   // márgenes simétricos
+    const CX    = VB.w / 2;
+    const HY    = 14;           // top del header
+    const IS    = 32;           // tamaño del isotipo
 
-    // ── Fondo crema toda la zona superior ──────────────────────
+    // ── Fondo crema uniforme ───────────────────────────────────
     ctx.fillStyle = "#EEEBD7";
-    ctx.fillRect(VB.x, VB.y, VB.w, PANEL_Y + 5);
+    ctx.fillRect(VB.x, VB.y, VB.w, VB.h);
 
-    // Patrón decorativo: SVG a doble ancho → panel rojo del SVG queda fuera del canvas
-    ctx.globalAlpha = 0.9;
-    ctx.drawImage(fondo, VB.x, VB.y, VB.w * 2, SVG_ORIG_H);
-    ctx.globalAlpha = 1;
+    // ── Isologo: isotipo + logotipo ────────────────────────────
+    try {
+      const iso = await cargarImg("img/isotipo.svg");
+      ctx.drawImage(iso, X, HY, IS, IS);
+    } catch (_) {}
+
+    try {
+      const logoImg = await cargarImg("img/logo.png");
+      const maxH = 22, maxW = 100;
+      const ratio = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
+      const lw = logoImg.naturalWidth * ratio, lh = logoImg.naturalHeight * ratio;
+      ctx.drawImage(logoImg, X + IS + 7, HY + (IS - lh) / 2, lw, lh);
+    } catch (_) {}
+
+    // Logo empresa colaboradora (opcional, arriba derecha)
+    if (v.logoUrl) {
+      try {
+        const colab = await new Promise((ok, fail) => {
+          const img = new Image(); img.crossOrigin = "anonymous";
+          img.onload = () => ok(img); img.onerror = fail; img.src = v.logoUrl;
+        });
+        const maxH = 20, maxW = 55;
+        const ratio = Math.min(maxW / colab.naturalWidth, maxH / colab.naturalHeight);
+        const lw = colab.naturalWidth * ratio, lh = colab.naturalHeight * ratio;
+        ctx.drawImage(colab, VB.w - X - lw, HY + (IS - lh) / 2, lw, lh);
+      } catch (_) {}
+    }
+
+    // Línea decorativa bajo el isologo
+    ctx.fillStyle = ROJO;
+    ctx.fillRect(X, HY + IS + 8, ANCHO, 1);
 
     ctx.textBaseline = "alphabetic";
     ctx.textAlign    = "left";
     ctx.fillStyle    = ROJO;
 
-    // Logo empresa colaboradora (opcional, arriba izquierda)
-    if (v.logoUrl) {
-      try {
-        const logo = await new Promise((ok, fail) => {
-          const img = new Image(); img.crossOrigin = "anonymous";
-          img.onload = () => ok(img); img.onerror = fail; img.src = v.logoUrl;
-        });
-        const maxH = 22, maxW = 70;
-        const ratio = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight);
-        ctx.drawImage(logo, X, VB.y + 15, logo.naturalWidth * ratio, logo.naturalHeight * ratio);
-      } catch (_) {}
-    }
-
     // Encabezado  "¡Felicidades! Ganaste:"
     ajustar(ctx, v.encabezado || "", 500, 7, ANCHO, 4);
-    ctx.fillText(v.encabezado || "", X, 55);
+    ctx.fillText(v.encabezado || "", X, 80);
 
-    // Título  "MERIENDA PARA 2"
+    // Título  "DESAYUNO / MERIENDA"
     const titulo = String(v.titulo || "").toUpperCase();
-    ajustar(ctx, titulo, 300, 14, ANCHO, 7);
-    ctx.fillText(titulo, X, 95);
+    ajustar(ctx, titulo, 300, 13, ANCHO, 7);
+    ctx.fillText(titulo, X, 118);
 
-    // Destacado  "GRATIS" / "$15.000" — texto grande
+    // Destacado  "PARA 2" / "GRATIS" — texto grande
     const dest = String(v.destacado || "").toUpperCase();
-    ajustar(ctx, dest, 700, 42, ANCHO, 14);
-    ctx.fillText(dest, X, 165);
+    ajustar(ctx, dest, 700, 46, ANCHO, 14);
+    ctx.fillText(dest, X, 182);
 
     // Para: beneficiario (si está cargado)
-    let pyStart = 175;
+    let pyStart = 196;
     if (v.cliente && v.cliente.nombre) {
       const paraText = `Para: ${v.cliente.nombre}`;
       ajustar(ctx, paraText, 500, 6.5, ANCHO, 4);
-      ctx.fillText(paraText, X, 174);
-      pyStart = 183;
+      ctx.fillText(paraText, X, 196);
+      pyStart = 206;
     }
 
     // Píldora validez
@@ -393,22 +406,26 @@ const Vouchers = (() => {
     ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, pyStart + 5.5);
     ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, pyStart + 5.5);
 
-    // ── Panel inferior rojo (QR + código) ──────────────────────
+    // ── Separador sutil con acento turquesa ────────────────────
+    const SEP_Y = pyStart + PH + 14;
+    ctx.fillStyle = "#9BD6CC";
+    ctx.globalAlpha = 0.7;
+    ctx.fillRect(X, SEP_Y, ANCHO, 1.5);
+    ctx.globalAlpha = 1;
+
+    // ── Sección QR ─────────────────────────────────────────────
+    const LABEL_Y = SEP_Y + 16;
     ctx.fillStyle = ROJO;
-    redondeado(ctx, 0, PANEL_Y, VB.w, VB.h - PANEL_Y, 16);
-    ctx.fill();
-
     ctx.textAlign = "center";
-    ctx.fillStyle = CREMA;
+    ajustar(ctx, "Carta y locales ↓", 400, 5.5, ANCHO, 3);
+    ctx.fillText("Carta y locales ↓", CX, LABEL_Y);
 
-    // Label "Carta y locales ↓"
-    ajustar(ctx, "Carta y locales ↓", 500, 5.5, ANCHO, 3);
-    ctx.fillText("Carta y locales ↓", CX, PANEL_Y + 20);
-
-    // QR centrado
-    const QL = 72, QX = (VB.w - QL) / 2, QY = PANEL_Y + 26;
-    ctx.fillStyle = CREMA;
-    ctx.fillRect(QX, QY, QL, QL);
+    // QR centrado con marco blanco para escaneabilidad
+    const QL = 62, QX = (VB.w - QL) / 2, QY = LABEL_Y + 6;
+    const QM = 3;  // margen blanco alrededor del QR
+    ctx.fillStyle = "#FFFFFF";
+    redondeado(ctx, QX - QM, QY - QM, QL + QM * 2, QL + QM * 2, 5);
+    ctx.fill();
 
     const ltUrl = v.linktreeUrl || linktreeUrl;
     if (ltUrl) {
@@ -427,9 +444,9 @@ const Vouchers = (() => {
     }
 
     // Código alfanumérico
-    ctx.fillStyle = CREMA;
+    ctx.fillStyle = ROJO;
     ajustar(ctx, v.codigo, 700, 7.5, ANCHO, 4);
-    ctx.fillText(v.codigo, CX, QY + QL + 15);
+    ctx.fillText(v.codigo, CX, QY + QL + QM + 11);
 
     return canvas;
   }
