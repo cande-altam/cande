@@ -1290,10 +1290,23 @@ const Vouchers = (() => {
   }
 
   async function descargar(codigo) {
-    const png = await prepararPng(codigo);
-    if (!png) return toast("⚠️ No se pudo crear la imagen");
+    // Si no está en caché, preparar (puede perder el gesto en iOS si tarda)
+    if (!pngs[codigo]) {
+      const png = await prepararPng(codigo);
+      if (!png) return toast("⚠️ No se pudo crear la imagen");
+    }
+    const { blob, url } = pngs[codigo];
+    // iOS Safari no soporta <a download> con blob URLs — usa el share sheet nativo
+    if (navigator.canShare) {
+      const file = new File([blob], `voucher-${codigo}.png`, { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(err => { if (err.name !== "AbortError") console.error(err); });
+        return;
+      }
+    }
+    // Escritorio: descarga tradicional
     const a = document.createElement("a");
-    a.href = png.url;
+    a.href = url;
     a.download = `voucher-${codigo}.png`;
     document.body.appendChild(a);
     a.click();
