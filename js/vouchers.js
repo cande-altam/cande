@@ -271,8 +271,8 @@ const Vouchers = (() => {
   //  Un solo dibujo sirve para la vista previa, la impresión y la
   //  imagen que se manda por WhatsApp.
   // ══════════════════════════════════════════════════════════
-  const VB = { x: 0, y: 0.113, w: 255.238, h: 142.242 };
-  const ESCALA = 6;                       // px por punto → 1531 × 853 px
+  const VB = { x: 0, y: 0.113, w: 255.238, h: 340.317 };
+  const ESCALA = 6;                       // px por punto → 1531 × 2042 px (3:4 portrait)
   const ROJO = "#E34E44", CREMA = "#E8E8CA";
   const FUENTE = "Montserrat, 'Plus Jakarta Sans', sans-serif";
   const imgs = {};
@@ -324,72 +324,91 @@ const Vouchers = (() => {
     await cargarFuentes();
     const fondo = await cargarImg("img/voucher-dorso.svg");
     const ctx = prepararLienzo(canvas);
-    ctx.drawImage(fondo, VB.x, VB.y, VB.w, VB.h);
-    ctx.textBaseline = "alphabetic";
-    ctx.textAlign = "left";
-    ctx.fillStyle = ROJO;
-    const X = 20.47, ANCHO = 148;
 
-    // Logo empresa colaboradora (arriba izquierda, si está cargado)
+    const SVG_ORIG_H = 142.242;  // altura original del SVG de fondo
+    const PANEL_Y    = 200;      // inicio del panel rojo inferior
+    const X     = 18;
+    const ANCHO = VB.w - 36;    // márgenes simétricos 18pt a cada lado
+    const CX    = VB.w / 2;     // centro horizontal del card
+
+    // ── Fondo crema toda la zona superior ──────────────────────
+    ctx.fillStyle = "#EEEBD7";
+    ctx.fillRect(VB.x, VB.y, VB.w, PANEL_Y + 5);
+
+    // Patrón decorativo: SVG a doble ancho → panel rojo del SVG queda fuera del canvas
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(fondo, VB.x, VB.y, VB.w * 2, SVG_ORIG_H);
+    ctx.globalAlpha = 1;
+
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign    = "left";
+    ctx.fillStyle    = ROJO;
+
+    // Logo empresa colaboradora (opcional, arriba izquierda)
     if (v.logoUrl) {
       try {
         const logo = await new Promise((ok, fail) => {
           const img = new Image(); img.crossOrigin = "anonymous";
           img.onload = () => ok(img); img.onerror = fail; img.src = v.logoUrl;
         });
-        const maxH = 18, maxW = 60;
+        const maxH = 22, maxW = 70;
         const ratio = Math.min(maxW / logo.naturalWidth, maxH / logo.naturalHeight);
-        ctx.drawImage(logo, X, VB.y + 10, logo.naturalWidth * ratio, logo.naturalHeight * ratio);
+        ctx.drawImage(logo, X, VB.y + 15, logo.naturalWidth * ratio, logo.naturalHeight * ratio);
       } catch (_) {}
     }
 
-    // "¡Felicidades! Ganaste:"
+    // Encabezado  "¡Felicidades! Ganaste:"
     ajustar(ctx, v.encabezado || "", 500, 7, ANCHO, 4);
-    ctx.fillText(v.encabezado || "", X, 37.3);
-    // "MERIENDA PARA 2"
+    ctx.fillText(v.encabezado || "", X, 55);
+
+    // Título  "MERIENDA PARA 2"
     const titulo = String(v.titulo || "").toUpperCase();
-    ajustar(ctx, titulo, 300, 12.75, ANCHO, 6);
-    ctx.fillText(titulo, X, 57.94);
-    // "GRATIS" / "$15.000"
+    ajustar(ctx, titulo, 300, 14, ANCHO, 7);
+    ctx.fillText(titulo, X, 95);
+
+    // Destacado  "GRATIS" / "$15.000" — texto grande
     const dest = String(v.destacado || "").toUpperCase();
-    ajustar(ctx, dest, 700, 32.4, ANCHO, 12);
-    ctx.fillText(dest, X, 89.1);
+    ajustar(ctx, dest, 700, 42, ANCHO, 14);
+    ctx.fillText(dest, X, 165);
 
     // Para: beneficiario (si está cargado)
-    let pyStart = 96.73;
+    let pyStart = 175;
     if (v.cliente && v.cliente.nombre) {
       const paraText = `Para: ${v.cliente.nombre}`;
-      ajustar(ctx, paraText, 500, 6, ANCHO, 4);
-      ctx.fillText(paraText, X, 94.5);
-      pyStart = 101;
+      ajustar(ctx, paraText, 500, 6.5, ANCHO, 4);
+      ctx.fillText(paraText, X, 174);
+      pyStart = 183;
     }
 
-    // Píldora "Cupón válido para canjear hasta el día DD/MM/AAAA"
+    // Píldora validez
     const p1 = "Cupón válido para canjear hasta el día ", p2 = fmtDia(v.vence);
-    const tam = 4.95;
+    const tam = 5;
     ctx.font = `300 ${tam}px ${FUENTE}`; const w1 = ctx.measureText(p1).width;
     ctx.font = `700 ${tam}px ${FUENTE}`; const w2 = ctx.measureText(p2).width;
-    const PAD = 2.38, PH = 7.18;
+    const PAD = 2.5, PH = 7.5;
     ctx.fillStyle = ROJO;
     redondeado(ctx, X, pyStart, w1 + w2 + PAD * 2, PH, PH / 2);
     ctx.fill();
     ctx.fillStyle = CREMA;
-    ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, pyStart + 5.32);
-    ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, pyStart + 5.32);
+    ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, pyStart + 5.5);
+    ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, pyStart + 5.5);
 
-    // ── Panel derecho: QR del Linktree + código alfanumérico ──
-    const CX = 205.12;
+    // ── Panel inferior rojo (QR + código) ──────────────────────
+    ctx.fillStyle = ROJO;
+    redondeado(ctx, 0, PANEL_Y, VB.w, VB.h - PANEL_Y, 16);
+    ctx.fill();
+
     ctx.textAlign = "center";
     ctx.fillStyle = CREMA;
 
-    // Label invitando a ver la carta — y=34 está dentro del panel rojo
-    ajustar(ctx, "Carta y locales ↓", 500, 5, 62, 3);
-    ctx.fillText("Carta y locales ↓", CX, 34);
+    // Label "Carta y locales ↓"
+    ajustar(ctx, "Carta y locales ↓", 500, 5.5, ANCHO, 3);
+    ctx.fillText("Carta y locales ↓", CX, PANEL_Y + 20);
 
-    // QR en la misma posición original para mantener el layout del panel
-    const Q = { x: 173.17, y: 37, l: 64.03 };
+    // QR centrado
+    const QL = 72, QX = (VB.w - QL) / 2, QY = PANEL_Y + 26;
     ctx.fillStyle = CREMA;
-    ctx.fillRect(Q.x, Q.y, Q.l, Q.l);
+    ctx.fillRect(QX, QY, QL, QL);
 
     const ltUrl = v.linktreeUrl || linktreeUrl;
     if (ltUrl) {
@@ -397,40 +416,38 @@ const Vouchers = (() => {
         const qr = qrcode(0, "M");
         qr.addData(ltUrl);
         qr.make();
-        const n = qr.getModuleCount(), margen = 2, m = Q.l / (n + 2 * margen);
+        const n = qr.getModuleCount(), margen = 2, m = QL / (n + 2 * margen);
         ctx.fillStyle = ROJO;
         ctx.beginPath();
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-          if (qr.isDark(r, c)) ctx.rect(Q.x + (c + margen) * m, Q.y + (r + margen) * m, m, m);
+          if (qr.isDark(r, c)) ctx.rect(QX + (c + margen) * m, QY + (r + margen) * m, m, m);
         }
         ctx.fill("nonzero");
       } catch (err) { console.error("QR linktree:", err); }
     }
 
-    // Código alfanumérico — yBase ≈ 101; código a y=107, dentro del panel
+    // Código alfanumérico
     ctx.fillStyle = CREMA;
-    const yBase = Q.y + Q.l;
-    ajustar(ctx, v.codigo, 700, 5.5, 62, 3);
-    ctx.fillText(v.codigo, CX, yBase + 6);
+    ajustar(ctx, v.codigo, 700, 7.5, ANCHO, 4);
+    ctx.fillText(v.codigo, CX, QY + QL + 15);
 
     return canvas;
   }
 
-  // PNG envuelto en fondo crema para compartir por celular (formato portrait)
+  // PNG envuelto en fondo crema para compartir por celular
+  // La tarjeta ya es 3:4 portrait — solo agrega un margen con sombra
   async function envolverPng(dorsoCv) {
     const W = dorsoCv.width, H = dorsoCv.height;
-    // Formato 3:4 portrait: ancho fijo, alto = ancho × 4/3
-    const canvasH = Math.round(W * 4 / 3);
-    const padY = Math.round((canvasH - H) / 2);
+    const PAD = Math.round(W * 0.04);
     const cv = document.createElement("canvas");
-    cv.width = W; cv.height = canvasH;
+    cv.width = W + PAD * 2; cv.height = H + PAD * 2;
     const ctx = cv.getContext("2d");
-    ctx.fillStyle = CREMA;
+    ctx.fillStyle = "#EEEBD7";
     ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.shadowColor = "rgba(34,32,31,0.20)";
-    ctx.shadowBlur = Math.round(H * 0.07);
-    ctx.shadowOffsetY = Math.round(H * 0.025);
-    ctx.drawImage(dorsoCv, 0, padY);
+    ctx.shadowColor    = "rgba(34,32,31,0.22)";
+    ctx.shadowBlur     = Math.round(W * 0.03);
+    ctx.shadowOffsetY  = Math.round(H * 0.01);
+    ctx.drawImage(dorsoCv, PAD, PAD);
     return cv;
   }
 
