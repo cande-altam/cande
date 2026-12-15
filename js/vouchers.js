@@ -324,28 +324,26 @@ const Vouchers = (() => {
     await cargarFuentes();
     const ctx = prepararLienzo(canvas);
 
-    const X     = 18;
-    const ANCHO = VB.w - 36;   // márgenes simétricos
-    const CX    = VB.w / 2;
-    const HY    = 14;           // top del header
-    const IS    = 32;           // tamaño del isotipo
+    const X        = 18;
+    const ANCHO    = VB.w - 36;   // márgenes simétricos
+    const CX       = VB.w / 2;
+    const HY       = 12;           // top del header
+    const HEADER_H = 46;           // altura reservada para el isologo
 
     // ── Fondo crema uniforme ───────────────────────────────────
     ctx.fillStyle = "#EEEBD7";
     ctx.fillRect(VB.x, VB.y, VB.w, VB.h);
 
-    // ── Isologo: isotipo + logotipo ────────────────────────────
-    try {
-      const iso = await cargarImg("img/isotipo.svg");
-      ctx.drawImage(iso, X, HY, IS, IS);
-    } catch (_) {}
-
+    // ── Isologo completo (logo.png) arriba izquierda ───────────
+    // "multiply" elimina el fondo blanco del PNG sobre el crema
     try {
       const logoImg = await cargarImg("img/logo.png");
-      const maxH = 22, maxW = 100;
+      const maxH = 42, maxW = 115;
       const ratio = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
       const lw = logoImg.naturalWidth * ratio, lh = logoImg.naturalHeight * ratio;
-      ctx.drawImage(logoImg, X + IS + 7, HY + (IS - lh) / 2, lw, lh);
+      ctx.globalCompositeOperation = "multiply";
+      ctx.drawImage(logoImg, X, HY, lw, lh);
+      ctx.globalCompositeOperation = "source-over";
     } catch (_) {}
 
     // Logo empresa colaboradora (opcional, arriba derecha)
@@ -358,13 +356,15 @@ const Vouchers = (() => {
         const maxH = 20, maxW = 55;
         const ratio = Math.min(maxW / colab.naturalWidth, maxH / colab.naturalHeight);
         const lw = colab.naturalWidth * ratio, lh = colab.naturalHeight * ratio;
-        ctx.drawImage(colab, VB.w - X - lw, HY + (IS - lh) / 2, lw, lh);
+        ctx.globalCompositeOperation = "multiply";
+        ctx.drawImage(colab, VB.w - X - lw, HY + (HEADER_H - lh) / 2, lw, lh);
+        ctx.globalCompositeOperation = "source-over";
       } catch (_) {}
     }
 
     // Línea decorativa bajo el isologo
     ctx.fillStyle = ROJO;
-    ctx.fillRect(X, HY + IS + 8, ANCHO, 1);
+    ctx.fillRect(X, HY + HEADER_H, ANCHO, 1);
 
     ctx.textBaseline = "alphabetic";
     ctx.textAlign    = "left";
