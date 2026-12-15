@@ -413,14 +413,14 @@ const Vouchers = (() => {
     ctx.globalAlpha = 1;
 
     // Sección QR
-    const LABEL_Y = SEP_Y + 8;
+    const LABEL_Y = SEP_Y + 10;
     ctx.fillStyle = ROJO;
     ctx.textAlign = "center";
-    ajustar(ctx, "Carta y locales ↓", 400, 5.5, ANCHO, 3);
-    ctx.fillText("Carta y locales ↓", CX, LABEL_Y);
+    ajustar(ctx, "Mirá nuestra carta", 400, 5.5, ANCHO, 3);
+    ctx.fillText("Mirá nuestra carta", CX, LABEL_Y);
 
     // QR centrado con marco blanco
-    const QL = 50, QX = (VB.w - QL) / 2, QY = LABEL_Y + 4;
+    const QL = 50, QX = (VB.w - QL) / 2, QY = LABEL_Y + 8;
     const QM = 3;
     ctx.fillStyle = "#FFFFFF";
     redondeado(ctx, QX - QM, QY - QM, QL + QM * 2, QL + QM * 2, 5);
