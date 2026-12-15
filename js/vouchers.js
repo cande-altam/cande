@@ -334,11 +334,11 @@ const Vouchers = (() => {
     ctx.fillStyle = "#EEEBD7";
     ctx.fillRect(VB.x, VB.y, VB.w, VB.h);
 
-    // ── Isologo completo (logo.png) arriba izquierda ───────────
+    // ── Isologo completo (isologo.png) arriba izquierda ──────────
     // "multiply" elimina el fondo blanco del PNG sobre el crema
     try {
-      const logoImg = await cargarImg("img/logo.png");
-      const maxH = 42, maxW = 115;
+      const logoImg = await cargarImg("img/isologo.png");
+      const maxH = 44, maxW = 120;
       const ratio = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
       const lw = logoImg.naturalWidth * ratio, lh = logoImg.naturalHeight * ratio;
       ctx.globalCompositeOperation = "multiply";
