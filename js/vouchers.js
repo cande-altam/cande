@@ -325,20 +325,19 @@ const Vouchers = (() => {
     const ctx = prepararLienzo(canvas);
 
     const X        = 18;
-    const ANCHO    = VB.w - 36;   // márgenes simétricos
+    const ANCHO    = VB.w - 36;
     const CX       = VB.w / 2;
-    const HY       = 12;           // top del header
-    const HEADER_H = 46;           // altura reservada para el isologo
+    const HY       = 12;
+    const HEADER_H = 70;
 
-    // ── Fondo crema uniforme ───────────────────────────────────
+    // Fondo crema uniforme
     ctx.fillStyle = "#EEEBD7";
     ctx.fillRect(VB.x, VB.y, VB.w, VB.h);
 
-    // ── Isologo completo (isologo.png) arriba izquierda ──────────
-    // "multiply" elimina el fondo blanco del PNG sobre el crema
+    // Isologo completo — multiply elimina fondo blanco sobre crema
     try {
       const logoImg = await cargarImg("img/isologo.png");
-      const maxH = 44, maxW = 120;
+      const maxH = 62, maxW = 160;
       const ratio = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
       const lw = logoImg.naturalWidth * ratio, lh = logoImg.naturalHeight * ratio;
       ctx.globalCompositeOperation = "multiply";
@@ -353,7 +352,7 @@ const Vouchers = (() => {
           const img = new Image(); img.crossOrigin = "anonymous";
           img.onload = () => ok(img); img.onerror = fail; img.src = v.logoUrl;
         });
-        const maxH = 20, maxW = 55;
+        const maxH = 24, maxW = 60;
         const ratio = Math.min(maxW / colab.naturalWidth, maxH / colab.naturalHeight);
         const lw = colab.naturalWidth * ratio, lh = colab.naturalHeight * ratio;
         ctx.globalCompositeOperation = "multiply";
@@ -372,12 +371,12 @@ const Vouchers = (() => {
 
     // Encabezado  "¡Felicidades! Ganaste:"
     ajustar(ctx, v.encabezado || "", 500, 7, ANCHO, 4);
-    ctx.fillText(v.encabezado || "", X, 80);
+    ctx.fillText(v.encabezado || "", X, 97);
 
     // Título  "DESAYUNO / MERIENDA"
     const titulo = String(v.titulo || "").toUpperCase();
     ajustar(ctx, titulo, 300, 13, ANCHO, 7);
-    ctx.fillText(titulo, X, 118);
+    ctx.fillText(titulo, X, 127);
 
     // Destacado  "PARA 2" / "GRATIS" — texto grande
     const dest = String(v.destacado || "").toUpperCase();
@@ -385,12 +384,12 @@ const Vouchers = (() => {
     ctx.fillText(dest, X, 182);
 
     // Para: beneficiario (si está cargado)
-    let pyStart = 196;
+    let pyStart = 193;
     if (v.cliente && v.cliente.nombre) {
       const paraText = `Para: ${v.cliente.nombre}`;
       ajustar(ctx, paraText, 500, 6.5, ANCHO, 4);
-      ctx.fillText(paraText, X, 196);
-      pyStart = 206;
+      ctx.fillText(paraText, X, 193);
+      pyStart = 201;
     }
 
     // Píldora validez
@@ -406,23 +405,23 @@ const Vouchers = (() => {
     ctx.font = `300 ${tam}px ${FUENTE}`; ctx.fillText(p1, X + PAD, pyStart + 5.5);
     ctx.font = `700 ${tam}px ${FUENTE}`; ctx.fillText(p2, X + PAD + w1, pyStart + 5.5);
 
-    // ── Separador sutil con acento turquesa ────────────────────
-    const SEP_Y = pyStart + PH + 14;
+    // Separador turquesa
+    const SEP_Y = pyStart + PH + 10;
     ctx.fillStyle = "#9BD6CC";
     ctx.globalAlpha = 0.7;
     ctx.fillRect(X, SEP_Y, ANCHO, 1.5);
     ctx.globalAlpha = 1;
 
-    // ── Sección QR ─────────────────────────────────────────────
-    const LABEL_Y = SEP_Y + 16;
+    // Sección QR
+    const LABEL_Y = SEP_Y + 8;
     ctx.fillStyle = ROJO;
     ctx.textAlign = "center";
     ajustar(ctx, "Carta y locales ↓", 400, 5.5, ANCHO, 3);
     ctx.fillText("Carta y locales ↓", CX, LABEL_Y);
 
-    // QR centrado con marco blanco para escaneabilidad
-    const QL = 62, QX = (VB.w - QL) / 2, QY = LABEL_Y + 6;
-    const QM = 3;  // margen blanco alrededor del QR
+    // QR centrado con marco blanco
+    const QL = 50, QX = (VB.w - QL) / 2, QY = LABEL_Y + 4;
+    const QM = 3;
     ctx.fillStyle = "#FFFFFF";
     redondeado(ctx, QX - QM, QY - QM, QL + QM * 2, QL + QM * 2, 5);
     ctx.fill();
@@ -446,7 +445,23 @@ const Vouchers = (() => {
     // Código alfanumérico
     ctx.fillStyle = ROJO;
     ajustar(ctx, v.codigo, 700, 7.5, ANCHO, 4);
-    ctx.fillText(v.codigo, CX, QY + QL + QM + 11);
+    ctx.fillText(v.codigo, CX, QY + QL + QM + 10);
+
+    // Frase y direcciones de locales
+    const codeY = QY + QL + QM + 10;
+    ctx.fillStyle = ROJO;
+    ctx.globalAlpha = 0.75;
+    ajustar(ctx, "Para canjearlo, acercate a nuestros locales:", 400, 4.5, ANCHO, 3);
+    ctx.fillText("Para canjearlo, acercate a nuestros locales:", CX, codeY + 12);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = ROJO;
+    ctx.globalAlpha = 0.65;
+    ajustar(ctx, "San Luis · Ruta 51 esq. Los Tres Zorritos", 300, 4, ANCHO, 3);
+    ctx.fillText("San Luis · Ruta 51 esq. Los Tres Zorritos", CX, codeY + 19);
+    ajustar(ctx, "Vía Aurelia · Ruta 51 km 0 · Pas. Com. SLA 22/23", 300, 4, ANCHO, 3);
+    ctx.fillText("Vía Aurelia · Ruta 51 km 0 · Pas. Com. SLA 22/23", CX, codeY + 25);
+    ctx.globalAlpha = 1;
 
     return canvas;
   }
