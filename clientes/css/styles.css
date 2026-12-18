@@ -922,6 +922,42 @@ select.form-control {
 .modal-body { padding: 1.25rem; }
 .modal-footer { padding: 1rem 1.25rem; display: flex; gap: .75rem; justify-content: flex-end; border-top: 1px solid var(--color-border); }
 
+/* ── Selector de local (modal de confirmación) ─────────── */
+.btn-local-select {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all .15s;
+  text-align: left;
+}
+.btn-local-select:hover { border-color: var(--color-primary); background: #FFF5EE; }
+.btn-local-name { font-size: 1.1rem; font-weight: 700; }
+.btn-local-suggested { border-color: var(--color-primary); background: #FFF5EE; }
+
+/* ── Barra de total dinámico ───────────────────────────── */
+.order-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .3rem;
+  padding: .625rem 1rem;
+  margin-top: .875rem;
+  background: #FFF0E0;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-primary);
+  font-size: .925rem;
+  color: var(--color-primary);
+}
+.order-total-bar strong { font-size: 1.1rem; font-weight: 700; }
+
 /* ---------- Responsive (tablet+) ---------- */
 @media (min-width: 600px) {
   #app-main { padding: 1.75rem 1.5rem 3rem; }

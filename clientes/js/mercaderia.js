@@ -9,6 +9,7 @@ const Mercaderia = (() => {
   // Active Firebase listeners to clean up on view change
   const _listeners = [];
   let _activeListeners = {};
+  let _midnightTimer = null;
 
   // ── helpers ──────────────────────────────────────────────
 
@@ -26,6 +27,29 @@ const Mercaderia = (() => {
         hour: "2-digit", hour12: false
       }), 10
     );
+  }
+
+  function _arTimeStr() {
+    return new Date().toLocaleTimeString("es-AR", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      hour: "2-digit", minute: "2-digit", hour12: false
+    });
+  }
+
+  function _deviceInfo() {
+    const ua = navigator.userAgent;
+    let device = "Escritorio";
+    if      (/iPhone/.test(ua))                            device = "iPhone";
+    else if (/iPad/.test(ua))                              device = "iPad";
+    else if (/Android/.test(ua) && /Mobile/.test(ua))     device = "Android";
+    else if (/Android/.test(ua))                           device = "Tablet";
+    let browser = "";
+    if      (/CriOS/.test(ua))                             browser = "Chrome";
+    else if (/FxiOS/.test(ua))                             browser = "Firefox";
+    else if (/Safari/.test(ua) && !/Chrome/.test(ua))     browser = "Safari";
+    else if (/Chrome/.test(ua))                            browser = "Chrome";
+    else if (/Firefox/.test(ua))                           browser = "Firefox";
+    return browser ? `${device} · ${browser}` : device;
   }
 
   function _formatDate(isoDate) {
@@ -59,6 +83,15 @@ const Mercaderia = (() => {
       db.ref(path).off("value", handle);
     });
     _activeListeners = {};
+    if (_midnightTimer) { clearTimeout(_midnightTimer); _midnightTimer = null; }
+  }
+
+  function _msToArgentinaMidnight() {
+    const utcNow = Date.now();
+    const argOffsetMs = -3 * 60 * 60 * 1000;
+    const argNowMs = utcNow + argOffsetMs;
+    const argMidnightMs = Math.ceil(argNowMs / 86400000) * 86400000;
+    return (argMidnightMs - argOffsetMs) - utcNow;
   }
 
   function _listen(ref, cb) {
@@ -72,6 +105,11 @@ const Mercaderia = (() => {
   function renderStoreView(role, container) {
     _removeListeners();
     const today = _arDate();
+
+    // Reset automático a medianoche hora Argentina
+    _midnightTimer = setTimeout(() => {
+      if (container.isConnected) renderStoreView(role, container);
+    }, _msToArgentinaMidnight());
 
     container.innerHTML = `
       <div class="page-header">
@@ -228,7 +266,7 @@ const Mercaderia = (() => {
           return;
         }
 
-        const prevItems = existingOrder ? (existingOrder.items || {}) : {};
+        const prevItems = {}; // siempre fresco — evita confusiones con cantidades anteriores
 
         panelEl.innerHTML = `
           ${warningHtml}
@@ -236,7 +274,7 @@ const Mercaderia = (() => {
           <div class="card">
             <div class="card-header">
               <h3>${_areaIcon(area)} ${ROLE_NAMES[area]}</h3>
-              ${existingOrder ? `<span class="text-small" style="opacity:.8">Podés reenviar el pedido</span>` : ""}
+              ${existingOrder ? '<span class="text-small" style="opacity:.8">Podés reenviar el pedido</span>' : ""}
             </div>
             <div class="card-body">
               ${estadoDisabled ? `<div class="alert alert-success"><span class="alert-icon">✅</span><div>Este pedido ya fue tomado por producción. No se puede modificar.</div></div>` : ""}
@@ -256,6 +294,9 @@ const Mercaderia = (() => {
                 }).join("")}
               </div>
               ${estadoDisabled ? "" : `
+                <div class="order-total-bar" id="order-total-bar" style="display:none">
+                  Total: <strong id="order-total-count">0</strong> unidades
+                </div>
                 <div class="mt-3">
                   <button class="btn btn-primary btn-lg" id="submit-order-btn">
                     📤 Hacer pedido a ${ROLE_NAMES[area]}
@@ -263,6 +304,17 @@ const Mercaderia = (() => {
                 </div>`}
             </div>
           </div>`;
+
+        const _updateTotal = () => {
+          let total = 0;
+          panelEl.querySelectorAll(".qty-input").forEach(inp => { total += parseInt(inp.value || "0", 10); });
+          const bar = panelEl.querySelector("#order-total-bar");
+          if (bar) {
+            const el = bar.querySelector("#order-total-count");
+            if (el) el.textContent = total;
+            bar.style.display = total > 0 ? "flex" : "none";
+          }
+        };
 
         // Stepper events
         panelEl.querySelectorAll(".qty-step-btn").forEach(btn => {
@@ -275,6 +327,7 @@ const Mercaderia = (() => {
             else if (action === "dec" && val > 0) val--;
             input.value = val;
             input.classList.toggle("has-value", val > 0);
+            _updateTotal();
           });
         });
 
@@ -282,19 +335,53 @@ const Mercaderia = (() => {
         panelEl.querySelectorAll(".qty-input").forEach(inp => {
           inp.addEventListener("input", () => {
             inp.classList.toggle("has-value", parseInt(inp.value || "0", 10) > 0);
+            _updateTotal();
           });
         });
 
-        // Submit
+        // Submit → modal de selección de local
         const submitBtn = panelEl.querySelector("#submit-order-btn");
         if (submitBtn) {
-          submitBtn.addEventListener("click", () => _submitOrder(role, area, today, panelEl, isFueraDeHorario));
+          submitBtn.addEventListener("click", () => {
+            _confirmLocalModal(role, (localSeleccionado) => {
+              _submitOrder(role, localSeleccionado, area, today, panelEl, isFueraDeHorario);
+            });
+          });
         }
       });
     });
   }
 
-  function _submitOrder(role, area, today, panelEl, isFueraDeHorario) {
+  function _confirmLocalModal(suggestedLocal, onConfirm) {
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = `
+      <div class="modal">
+        <div class="modal-header">
+          <h3>¿A qué local corresponde este pedido?</h3>
+          <button class="modal-close" id="modal-cancel-btn">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="text-small text-muted mb-2">Verificá antes de confirmar — no se puede cambiar después.</p>
+          <div style="display:flex;flex-direction:column;gap:.75rem">
+            ${STORE_ROLES.map(s => `
+              <button class="btn-local-select${s === suggestedLocal ? " btn-local-suggested" : ""}" data-local="${s}">
+                <span style="font-size:1.4rem">📍</span>
+                <span class="btn-local-name">${ROLE_NAMES[s]}</span>
+                ${s === suggestedLocal ? '<span class="badge badge-listo" style="margin-left:auto">Sesión actual</span>' : ""}
+              </button>`).join("")}
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelectorAll("[data-local]").forEach(btn => {
+      btn.addEventListener("click", () => { overlay.remove(); onConfirm(btn.dataset.local); });
+    });
+    overlay.querySelector("#modal-cancel-btn").addEventListener("click", () => overlay.remove());
+    overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
+  }
+
+  function _submitOrder(role, localSeleccionado, area, today, panelEl, isFueraDeHorario) {
     const inputs = panelEl.querySelectorAll(".qty-input");
     const items = {};
     let totalQty = 0;
@@ -318,10 +405,12 @@ const Mercaderia = (() => {
 
     const db = firebase.database();
     const orderData = {
-      local:           role,
+      local:           localSeleccionado,
       area:            area,
       fecha:           today,
       timestamp:       Date.now(),
+      hora_cargado:    _arTimeStr(),
+      dispositivo:     _deviceInfo(),
       estado:          "cargado",
       fuera_de_horario: isFueraDeHorario,
       items:           items
@@ -329,7 +418,7 @@ const Mercaderia = (() => {
 
     db.ref(`pedidos_mercaderia/${today}`).push(orderData)
       .then(() => {
-        App.showToast(`✅ Pedido enviado a ${ROLE_NAMES[area]}`, "success");
+        App.showToast(`✅ Pedido enviado a ${ROLE_NAMES[area]} para ${ROLE_NAMES[localSeleccionado]}`, "success");
         // Refresh the form
         _renderAreaOrderForm(panelEl, role, area, today);
       })
@@ -769,6 +858,7 @@ const Mercaderia = (() => {
         <td>${new Date(o.timestamp).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit" })}</td>
         <td>${_estadoBadge(o.estado)}</td>
         <td>${o.fuera_de_horario ? '<span class="badge badge-produccion">⏰ Fuera horario</span>' : "—"}</td>
+        <td class="text-muted text-small">${o.dispositivo || "—"}</td>
         <td style="text-align:right">${Object.values(o.items || {}).reduce((a, b) => a + b, 0)}</td>
       </tr>`).join("");
 
@@ -783,6 +873,7 @@ const Mercaderia = (() => {
                 <th>Hora</th>
                 <th>Estado</th>
                 <th>Horario</th>
+                <th>Dispositivo</th>
                 <th style="text-align:right">Ítems</th>
               </tr>
             </thead>
