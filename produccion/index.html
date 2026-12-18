@@ -1124,7 +1124,7 @@ function fmtQty(n){ return n%1===0?n:parseFloat(n.toFixed(2)); }
 function getQty(local,area,pid){
   const todayVal = state.pedidos?.[todayKey()]?.[fbKey(local)]?.[area]?.[pid];
   if(todayVal!==undefined && todayVal!==null) return todayVal;
-  return state.pedidos?.[yesterdayKey()]?.[fbKey(local)]?.[area]?.[pid] || '';
+  return '';
 }
 function showToast(msg,type='success'){
   const t=document.getElementById('toast');
@@ -1156,20 +1156,23 @@ async function saveQty(local, area, pid, val) {
   try {
     const isZeroOrEmpty = !val || isNaN(numVal) || numVal <= 0;
     if (isZeroOrEmpty) {
-      // Si ayer había un valor, guardar 0 explícito para no caer al fallback de ayer.
-      // Si ayer no había nada, eliminar limpiamente.
-      const yestVal = Number(state.pedidos?.[yesterdayKey()]?.[fbKey(local)]?.[area]?.[pid]);
-      if (yestVal > 0) {
-        await set(ref(db, path), 0);
-        console.log(`⓪ Guardado 0 explícito (override ayer): ${path}`);
-      } else {
-        await remove(ref(db, path));
-        console.log(`🗑 Eliminado: ${path}`);
-      }
+      await remove(ref(db, path));
+      console.log(`🗑 Eliminado: ${path}`);
       await remove(ref(db, tsPath));   // sin cantidad → sin marca de hora
     } else {
       await set(ref(db, path), numVal);
-      await set(ref(db, tsPath), Date.now());   // registrar la hora de carga
+      const deviceStr = (() => {
+        const ua = navigator.userAgent;
+        const isMobile = /Mobi|Android|iPhone|iPad/i.test(ua);
+        const isTablet = /iPad|Tablet/i.test(ua) || (isMobile && Math.min(screen.width,screen.height) >= 600);
+        const type = isTablet ? 'tablet' : isMobile ? 'celular' : 'computadora';
+        const now = new Date();
+        const pad = n => String(n).padStart(2,'0');
+        const arg = new Date(now.toLocaleString('en-US',{timeZone:'America/Argentina/Salta'}));
+        const timeStr = `${pad(arg.getHours())}:${pad(arg.getMinutes())}`;
+        return `${type} · ${timeStr}`;
+      })();
+      await set(ref(db, tsPath), { ts: Date.now(), device: deviceStr });   // hora y dispositivo
       console.log(`✅ Guardado: ${path} = ${numVal}`);
       if (isClosed(area)) {
         await set(ref(db, `alertas/${area}/${pid}`), { ts: Date.now(), local });
@@ -1186,9 +1189,7 @@ async function saveQty(local, area, pid, val) {
     if (!state.pedidos[todayKey()]) state.pedidos[todayKey()] = {};
     if (!state.pedidos[todayKey()][fbKey(local)]) state.pedidos[todayKey()][fbKey(local)] = {};
     if (!state.pedidos[todayKey()][fbKey(local)][area]) state.pedidos[todayKey()][fbKey(local)][area] = {};
-    const yestFallback = Number(state.pedidos?.[yesterdayKey()]?.[fbKey(local)]?.[area]?.[pid]) > 0;
-    if (remoteVal !== undefined && remoteVal !== null && (remoteVal > 0 || yestFallback)) {
-      // Guardar el valor confirmado (puede ser 0 explícito para no caer a ayer)
+    if (remoteVal !== undefined && remoteVal !== null && remoteVal > 0) {
       state.pedidos[todayKey()][fbKey(local)][area][pid] = remoteVal;
     } else {
       delete state.pedidos[todayKey()][fbKey(local)][area][pid];
@@ -2620,16 +2621,49 @@ window.saveQtyInput = function(input) {
   const val = parseFloat(input.value);
   saveQty(local, area, pid, isNaN(val) || val <= 0 ? '' : String(val));
 };
+function _showConfirmarLocalModal(areaKey, local) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.id = 'modal-confirmar-local';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    const areaLabel = AREAS.find(a=>a.key===areaKey)?.label || areaKey;
+    const btns = LOCALES.map(l => {
+      const isActive = l === local;
+      const border = isActive ? '#c8a97d' : '#ddd';
+      const bg = isActive ? '#fdf6ee' : '#f9f9f9';
+      const fw = isActive ? '700' : '400';
+      const color = isActive ? '#8b6340' : '#555';
+      const tag = isActive ? ' <small style="color:#c8a97d;">(activo)</small>' : '';
+      return `<button onclick="document.getElementById('modal-confirmar-local').dispatchEvent(new CustomEvent('pick',{detail:'${l}'}))"
+        style="padding:14px 20px;border-radius:10px;border:2px solid ${border};background:${bg};font-size:1rem;font-weight:${fw};color:${color};cursor:pointer;">${l}${tag}</button>`;
+    }).join('');
+    overlay.innerHTML = `
+      <div style="background:#fff;border-radius:16px;padding:28px 24px;max-width:340px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.18);text-align:center;">
+        <div style="font-size:1.1rem;font-weight:600;color:#333;margin-bottom:8px;">¿A qué local pertenece este pedido?</div>
+        <div style="font-size:0.9rem;color:#888;margin-bottom:20px;">Área: <b>${areaLabel}</b></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">${btns}
+          <button onclick="document.getElementById('modal-confirmar-local').dispatchEvent(new CustomEvent('pick',{detail:null}))"
+            style="padding:10px 20px;border-radius:10px;border:1px solid #ddd;background:#f5f5f5;font-size:0.9rem;color:#999;cursor:pointer;margin-top:4px;">
+            Cancelar
+          </button>
+        </div>
+      </div>`;
+    overlay.addEventListener('pick', e => { overlay.remove(); resolve(e.detail); });
+    document.body.appendChild(overlay);
+  });
+}
 window.toggleConfirmarArea = async function(areaKey, local) {
   const isConfirmed = !!state.confirmados[areaKey];
   if (isConfirmed) {
     await remove(ref(db, `confirmados/\${todayKey()}/\${areaKey}`));
     delete state.confirmados[areaKey];
   } else {
+    const chosenLocal = await _showConfirmarLocalModal(areaKey, local);
+    if (!chosenLocal) { render(); return; }
     const areaLabel = AREAS.find(a=>a.key===areaKey)?.label || areaKey;
-    await set(ref(db, `confirmados/\${todayKey()}/\${areaKey}`), { ts: Date.now(), local });
-    state.confirmados[areaKey] = { ts: Date.now(), local };
-    showToast('✓ Pedido de ' + areaLabel + ' confirmado', 'success');
+    await set(ref(db, `confirmados/\${todayKey()}/\${areaKey}`), { ts: Date.now(), local: chosenLocal });
+    state.confirmados[areaKey] = { ts: Date.now(), local: chosenLocal };
+    showToast('✓ Pedido de ' + areaLabel + ' confirmado (' + chosenLocal + ')', 'success');
     setView('dashboard');
     return;
   }
