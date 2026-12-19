@@ -1062,6 +1062,7 @@ let state = {
   savingCount: 0,          // ← contador global (retrocompatibilidad)
   savingPaths: new Set(),  // ← lock granular por path: evita que onValue pise valores en vuelo
   hasUnsavedChanges: false,
+  expandedAreas: {},
   mobileNavOpen: false,
   historialDate: '',
   historialType: 'productos',
@@ -1535,6 +1536,11 @@ window.goToCarga = function(areaKey) {
   render();
 };
 
+window.toggleAreaExpanded = function(areaKey) {
+  state.expandedAreas[areaKey] = !state.expandedAreas[areaKey];
+  render();
+};
+
 function renderCarga() {
   const local = LOCALES[state.localTab];
   return `
@@ -1545,48 +1551,57 @@ function renderCarga() {
     </div>
     ${AREAS.filter(a=>a.cuadra!==false).map(area => {
       const closed = isClosed(area.key);
+      const isConfirmed = !!state.confirmados[area.key];
       const prods = (state.productos[area.key] || []).filter(p => state.productActive[p.id] !== false);
       const filled = prods.filter(p => { const q = getQty(local, area.key, p.id); return q !== '' && parseFloat(q) > 0; }).length;
-      return `<div class="section-block">
-        <div class="section-header">
-          <div class="section-title">
-            ${area.icon} ${area.label}
-            <span class="badge ${closed?'badge-closed':'badge-open'}">${closed?'Cerrado':'Abierto'}</span>
-            ${closed ? `<span class="badge badge-warn">⚠ Notifica a producción</span>` : ''}
+      // Default: confirmed areas collapsed, unconfirmed expanded
+      const expanded = area.key in state.expandedAreas ? state.expandedAreas[area.key] : !isConfirmed;
+      const chevron = expanded ? '▲' : '▼';
+      const todayFilled = prods.filter(p => { const q = state.pedidos?.[todayKey()]?.[fbKey(local)]?.[area.key]?.[p.id]; return q !== undefined && q !== null && Number(q) > 0; }).length;
+      const yData = state.pedidos?.[yesterdayKey()]?.[fbKey(local)]?.[area.key] || {};
+      const yHasData = Object.values(yData).some(v => Number(v) > 0);
+      return `<div class="section-block" style="margin-bottom:10px;">
+        <div class="section-header" onclick="toggleAreaExpanded('${area.key}')" style="cursor:pointer;user-select:none;padding:14px 16px;border-radius:${expanded?'12px 12px 0 0':'12px'};background:#fff;border-bottom:${expanded?'1px solid #f0ebe4':'none'};">
+          <div class="section-title" style="flex:1;min-width:0;">
+            <span style="font-size:1.1rem;">${area.icon}</span>
+            <span style="font-weight:600;margin-left:6px;">${area.label}</span>
+            <span class="badge ${closed?'badge-closed':'badge-open'}" style="margin-left:6px;">${closed?'Cerrado':'Abierto'}</span>
+            ${isConfirmed ? '<span class="badge" style="background:#e8f5e9;color:#2e7d32;margin-left:4px;">✓ Confirmado</span>' : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:8px">
-            <span class="deadline-txt">Límite ${area.deadline} · ${filled}/${prods.length} productos</span>
-            ${(() => {
-              const todayFilled = prods.filter(p => { const q = state.pedidos?.[todayKey()]?.[fbKey(local)]?.[area.key]?.[p.id]; return q !== undefined && q !== null && Number(q) > 0; }).length;
-              const yData = state.pedidos?.[yesterdayKey()]?.[fbKey(local)]?.[area.key] || {};
-              const yHasData = Object.values(yData).some(v => Number(v) > 0);
-              return (todayFilled === 0 && yHasData) ? `<button class="btn btn-ghost btn-sm" onclick="copiarDeAyer('${local}', '${area.key}')">⟳ Copiar de ayer</button>` : '';
-            })()}
+          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+            <span style="font-size:0.82rem;color:${filled>0?'#c8a97d':'#aaa'};font-weight:${filled>0?'600':'400'};">${filled}/${prods.length} productos</span>
+            <span style="font-size:0.8rem;color:#bbb;">${chevron}</span>
           </div>
         </div>
-        ${closed ? `<div class="alert-box alert-warn"><span class="pulse"></span>Horario cerrado. Cualquier cambio alertará al área de ${area.label}.</div>` : ''}
-        <div style="padding:4px 0">
-          ${prods.map(p => {
-            const qty = getQty(local, area.key, p.id);
-            const hasVal = qty !== '' && parseFloat(qty) > 0;
-            return `<div class="qty-row">
-              <span class="qty-product-name">${p.name}</span>
-              <button class="qty-btn minus" onclick="qtyDecrement('${local}','${area.key}','${p.id}')">−</button>
-              <input class="qty-input-new ${hasVal?'has-value':''}" type="number" min="0" step="0.1"
-                value="${hasVal ? qty : ''}" placeholder="0"
-                data-local="${local}" data-area="${area.key}" data-pid="${p.id}"
-                onblur="saveQtyInput(this)"
-                onkeydown="if(event.key==='Enter')this.blur()"
-                oninput="this.classList.toggle('has-value', parseFloat(this.value)>0)">
-              <span class="qty-unit-label">${p.unit}</span>
-              <button class="qty-btn" onclick="qtyIncrement('${local}','${area.key}','${p.id}')">+</button>
-            </div>`;
-          }).join('')}
-        </div>
-        <button class="confirm-area-btn ${state.confirmados[area.key]?'confirmed':''}" 
-          onclick="toggleConfirmarArea('${area.key}','${local}')">
-          ${state.confirmados[area.key] ? '✓ Pedido confirmado — tocá para editar' : '✓ Confirmar pedido de ' + area.label}
-        </button>
+        ${expanded ? `
+        <div style="padding:4px 0 0;background:#fff;border-radius:0 0 12px 12px;">
+          ${closed ? `<div class="alert-box alert-warn" style="margin:0 0 4px;border-radius:0;"><span class="pulse"></span>Horario cerrado. Cualquier cambio alertará al área de ${area.label}.</div>` : ''}
+          <div style="padding:0 4px 4px;">
+            ${prods.map(p => {
+              const qty = getQty(local, area.key, p.id);
+              const hasVal = qty !== '' && parseFloat(qty) > 0;
+              return `<div class="qty-row">
+                <span class="qty-product-name">${p.name}</span>
+                <button class="qty-btn minus" onclick="event.stopPropagation();qtyDecrement('${local}','${area.key}','${p.id}')">−</button>
+                <input class="qty-input-new ${hasVal?'has-value':''}" type="number" min="0" step="0.1"
+                  value="${hasVal ? qty : ''}" placeholder="0"
+                  data-local="${local}" data-area="${area.key}" data-pid="${p.id}"
+                  onblur="saveQtyInput(this)"
+                  onkeydown="if(event.key==='Enter')this.blur()"
+                  oninput="this.classList.toggle('has-value', parseFloat(this.value)>0)">
+                <span class="qty-unit-label">${p.unit}</span>
+                <button class="qty-btn" onclick="event.stopPropagation();qtyIncrement('${local}','${area.key}','${p.id}')">+</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <div style="padding:0 16px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${(todayFilled === 0 && yHasData) ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();copiarDeAyer('${local}', '${area.key}')">⟳ Copiar de ayer</button>` : ''}
+            <button class="confirm-area-btn ${isConfirmed?'confirmed':''}" style="flex:1;min-width:200px;"
+              onclick="event.stopPropagation();toggleConfirmarArea('${area.key}','${local}')">
+              ${isConfirmed ? '✓ Pedido confirmado — tocá para editar' : '✓ Confirmar pedido de ' + area.label}
+            </button>
+          </div>
+        </div>` : ''}
       </div>`;
     }).join('')}`;
 }
